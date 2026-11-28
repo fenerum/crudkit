@@ -302,6 +302,12 @@ also applies its `badge_filters` (this is how the badge count is fetched). Views
 themselves CrudKit models, so they are managed through the same generic API
 (`/api/v1/VIW/`) — the SPA's "save this view" feature is just a POST.
 
+A person sees the shared views and their own, but only of record types they
+may view (the `View` row rule for `view`). The others are left out of the
+menu, the command palette, `_view=`, MCP `describe_types` and `list_records`,
+and the assistant's `[Screen]` block; opening one is "not found". Changing and
+deleting stay with the person who saved the view.
+
 ## Workspaces
 
 A `Workspace` (TYPE_ID `WSP`) is a named, switchable bundle of saved views —
@@ -310,6 +316,9 @@ list of View CK-IDs (`["VIW3", "VIW1"]`); the list order is the tab order, and
 the same view may appear in any number of workspaces. Workspaces can be
 `public` or private to their creator, and are themselves CrudKit models
 managed through the generic API (`/api/v1/WSP/`) and the generic SPA forms.
+Someone else's workspace that holds views, none of which the person may see,
+is left out of their rail; their own workspaces and empty ones always show, so
+they can fix them. A workspace's tabs are the views of it the person may see.
 
 Workspaces only shape the sidebar: each one is an item in the icon rail on the
 far left (its `icon`, or its initials when it has none, with its name under

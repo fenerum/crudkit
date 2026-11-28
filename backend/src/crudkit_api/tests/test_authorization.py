@@ -36,6 +36,7 @@ class GenericAPIAuthorizationTests(TestCase):
         self.assertEqual([row["id"] for row in response.data["results"]], [self.customer.pk])
 
     def test_private_views_and_workspaces_are_owner_scoped(self):
+        grant(self.other, Customer, "view")
         grant(self.other, View, "view", "change")
         grant(self.other, Workspace, "view")
         public_view = View.objects.create(
@@ -88,6 +89,31 @@ class GenericAPIAuthorizationTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_views_on_types_the_user_cannot_view_are_left_out(self):
+        grant(self.other, View, "view")
+        grant(self.other, Workspace, "view")
+        grant(self.other, Ticket, "view")
+        audit = {"public": True, "created_by": self.owner, "updated_by": self.owner}
+        customers = View.objects.create(name="Customers", model="CUS", fields=["name"], **audit)
+        tickets = View.objects.create(name="Tickets", model="TIC", fields=["subject"], **audit)
+        own = View.objects.create(
+            name="Mine", model="CUS", fields=["name"], public=False, created_by=self.other, updated_by=self.other
+        )
+        mixed = Workspace.objects.create(name="Mixed", views=[customers.pk, tickets.pk], **audit)
+        Workspace.objects.create(name="Sales", views=[customers.pk], **audit)
+        empty = Workspace.objects.create(name="Empty", views=[], **audit)
+        own_workspace = Workspace.objects.create(
+            name="My sales", views=[own.pk], public=False, created_by=self.other, updated_by=self.other
+        )
+
+        self.client.force_authenticate(self.other)
+        views = {row["id"] for row in self.client.get("/api/v1/VIW/").data["results"]}
+        workspaces = {row["id"] for row in self.client.get("/api/v1/WSP/").data["results"]}
+
+        self.assertEqual(views, {tickets.pk})
+        self.assertEqual(workspaces, {mixed.pk, empty.pk, own_workspace.pk})
+        self.assertEqual(self.client.get(f"/api/v1/VIW/{customers.pk}/").status_code, 404)
 
     def test_search_only_returns_permitted_models(self):
         grant(self.other, Customer, "view")

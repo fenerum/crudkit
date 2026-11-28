@@ -257,9 +257,8 @@ class SavedViewTest(MCPTestCase):
 
     def test_view_of_type_user_cannot_view(self):
         grant(self.other, View, "view")
-        self.assertEqual(
-            self.call("list_records", {"view": self.view.id}, user=self.other)["error"], "Permission denied"
-        )
+        # The view itself is left out for someone who may not view its type.
+        self.assertIn("not found", self.call("list_records", {"view": self.view.id}, user=self.other)["error"])
 
     def test_invalid_view_ids(self):
         self.assertIn("Invalid view ID", self.call("list_records", {"view": self.customer.id})["error"])

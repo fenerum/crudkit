@@ -19,7 +19,7 @@ from django.utils.translation import gettext_lazy as _
 from phonenumber_field.phonenumber import PhoneNumber
 
 from crudkit import audit
-from crudkit.authorization import about_viewable_records, all_rows
+from crudkit.authorization import about_viewable_records, all_rows, viewable_type_ids
 from crudkit.field_access import ai_excluded_fields
 from crudkit.fields import DEFAULT_CURRENCY, CurrencyField, IconField, ModelField
 from crudkit.utils import get_model_types, get_system_user
@@ -735,7 +735,9 @@ class View(BaseCrudKitModel):
         @staticmethod
         def get_authorized_queryset(user, queryset, action):
             if action == "view":
-                return queryset.filter(models.Q(public=True) | models.Q(created_by=user))
+                # Shared or own views, on types the person may view.
+                shared = queryset.filter(models.Q(public=True) | models.Q(created_by=user))
+                return shared.filter(model__in=viewable_type_ids(user))
             return queryset.filter(created_by=user)
 
     @classmethod
@@ -771,9 +773,19 @@ class Workspace(BaseCrudKitModel):
 
         @staticmethod
         def get_authorized_queryset(user, queryset, action):
-            if action == "view":
-                return queryset.filter(models.Q(public=True) | models.Q(created_by=user))
-            return queryset.filter(created_by=user)
+            if action != "view":
+                return queryset.filter(created_by=user)
+            shared = queryset.filter(models.Q(public=True) | models.Q(created_by=user))
+            # Leave out others' workspaces that only hold views the person may
+            # not see; their own stay, so they can fix them.
+            views = View.CrudKitSettings.get_authorized_queryset(user, View.objects.all(), "view")
+            visible = set(views.values_list("pk", flat=True))
+            unseen = [
+                workspace.pk
+                for workspace in shared.exclude(created_by=user)
+                if workspace.views and not visible.intersection(workspace.views)
+            ]
+            return shared.exclude(pk__in=unseen)
 
     def __str__(self):
         return self.name

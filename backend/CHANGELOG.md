@@ -22,6 +22,9 @@
   values and list filters on restricted fields the person may not see, and an undo proposal
   that would write a field the person may not change is refused when it is made, not only when
   it is confirmed.
+- Saved views on record types a person may not view are left out for them (menu, command
+  palette, `_view=`, MCP and the assistant), and so are others' workspaces whose views are all
+  left out. Opening such a view is now "not found" rather than a permission error.
 
 ## 0.11.1 (2026-11-28)
 

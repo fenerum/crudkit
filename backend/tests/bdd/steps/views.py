@@ -17,7 +17,7 @@ Views
 - `Then the menu badge of "Churned" shows 2 for Alice`
 
 Workspaces
-- `Given Alice saved a workspace "Sales" with the views "Churned" and "Active"` (`a private workspace`)
+- `Given Alice saved a workspace "Sales" with the views "Churned" and "Active"` (`a private workspace`, or `without any views`)
 - `When Alice saves a workspace "Sales" with the views "Churned" and "Active"` (`… without any views`)
 - `When Alice saves a workspace "Sales" holding a customer` (or a view that does not exist, something that
   is not an id, something other than a list)
@@ -236,6 +236,11 @@ def _post_workspace(world, name, label, views):
 @given(parsers.re(rf'(?P<name>[A-Z][a-z]+) saved a workspace "(?P<label>[^"]*)" with the views? (?P<views>{LABELS})'))
 def saved_a_workspace(world, name, label, views):
     _save_workspace(world, name, label, _view_ids(world, views))
+
+
+@given(phrase('{name:Actor} saved a workspace "{label:Q}" without any views'))
+def saved_an_empty_workspace(world, name, label):
+    _save_workspace(world, name, label, [])
 
 
 @given(phrase('{name:Actor} saved a private workspace "{label:Q}"'))

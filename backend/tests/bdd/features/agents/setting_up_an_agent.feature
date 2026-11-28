@@ -41,6 +41,7 @@ Feature: Setting up an agent
 
   Scenario: An agent's saved view must list the record type it works on
     Given Alice can view views
+    And Alice can view tickets
     And Alice has a saved view "Open tickets" listing tickets
     When Alice sets up an agent "Checker" with:
       | record type | customers    |

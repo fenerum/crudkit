@@ -1,11 +1,12 @@
 @endpoint:records.retrieve
 Feature: Open a record
   Opening a record shows all of its fields, a readable label, and the records
-  it links to with enough detail to show them without asking again. Secrets
-  such as passwords are never shown.
+  it links to with enough detail to show them without asking again (those the
+  person may see). Secrets such as passwords are never shown.
 
   Background:
     Given Alice can view customers
+    And Alice can view topics
     And a topic "Billing"
     And a customer "Acme" with topic "Billing"
 

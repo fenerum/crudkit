@@ -492,6 +492,7 @@ export default function ConversationList({objectList, view, model, metadata, ref
     if (typeof value === "object") {
       if (value.label) return String(value.label);
       if (value.amount !== undefined) return String(value.amount);
+      if (value.id) return String(value.id);
       return JSON.stringify(value);
     }
     return String(value);

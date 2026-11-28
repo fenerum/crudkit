@@ -44,6 +44,7 @@ class ListSerializationTest(TestCase):
 
     def _per_row_serialization(self, model):
         request = Request(APIRequestFactory().get("/"))
+        request.user = self.user
         serializer_class = get_serializer(model)
         rows = [serializer_class(obj, context={"request": request}).data for obj in model.objects.order_by("id")]
         return json.loads(json.dumps(rows, default=str))

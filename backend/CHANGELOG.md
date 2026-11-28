@@ -25,6 +25,11 @@
 - Saved views on record types a person may not view are left out for them (menu, command
   palette, `_view=`, MCP and the assistant), and so are others' workspaces whose views are all
   left out. Opening such a view is now "not found" rather than a permission error.
+- A linked record (a forward foreign key, serialized nested in the REST API, MCP `get_record` and
+  the assistant) is only shown in full to people who may view it, by its model permission and
+  row rules; anyone else gets `{"id": "<CK-ID>"}`, which the SPA shows as the bare ID without a
+  link. Previously the whole related record was included whatever the person's permissions.
+  `User` foreign keys are unchanged.
 - New `crudkit.backends.ObjectPermissionBackend`: opt in through `AUTHENTICATION_BACKENDS` (after
   `ModelBackend`) and `user.has_perm("<app>.<action>_<model>", obj)` answers for a CrudKit record
   from the same model permissions, owner access and row rules the app applies

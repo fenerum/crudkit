@@ -378,6 +378,12 @@ change streams) applies through `crudkit.authorization`. Change log entries,
 notes, external ids and work logs follow the record they are about (see
 [History and undo](#history-and-undo)).
 
+A record that links to another (a foreign key) shows the linked record in full
+only to people who may view it, by its model permission and row rules; anyone
+else gets just `{"id": "<CK-ID>"}`, and the SPA shows that ID without a link.
+People (`User` foreign keys such as `owner` or `created_by`) aren't CrudKit
+records and are shown as before.
+
 To have `user.has_perm("<app>.<action>_<model>", obj)` answer from the same
 rules (in templates, the admin or a project's own views), add the object
 permission backend after `ModelBackend`:

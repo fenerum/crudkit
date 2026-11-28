@@ -25,6 +25,16 @@ Feature: Rules that limit which records a person gets
     Then it is not found
     And "Globex" still has name "Globex"
 
+  Scenario: A record hidden by a rule shows only as its ID where another record links to it
+    Given Bob can view tickets
+    And people may only get customers with status "active"
+    And a ticket "Globex's printer" with customer "Globex"
+    And a ticket "Acme's printer" with customer "Acme"
+    When Bob looks at "Globex's printer"
+    Then the customer is shown only as the ID of "Globex"
+    When Bob looks at "Acme's printer"
+    Then the customer is shown as "Acme"
+
   Scenario: Superusers are not limited by rules
     Given Alice is a superuser
     And people may only get customers with status "active"

@@ -1,4 +1,5 @@
 import { act, render } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, test } from "vitest";
 import ReadOnlyField from "./ReadOnlyField";
 
@@ -41,6 +42,25 @@ describe("ReadOnlyField", () => {
         const metadata = { type: "CharField", choices: [["to_read", "To read"]] };
         const { container } = render(<ReadOnlyField value="to_read" metadata={metadata} />);
         expect(container.textContent).toBe("To read");
+    });
+
+    test("links a related record by its label", () => {
+        const { container } = render(
+            <MemoryRouter>
+                <ReadOnlyField value={{ id: "CUS1", label: "Acme" }} metadata={{ type: "ForeignKey" }} />
+            </MemoryRouter>,
+        );
+        expect(container.querySelector("a")?.textContent).toBe("Acme");
+    });
+
+    test("shows a related record the person may not view as its ID, unlinked", () => {
+        const { container } = render(
+            <MemoryRouter>
+                <ReadOnlyField value={{ id: "CUS1" }} metadata={{ type: "ForeignKey" }} />
+            </MemoryRouter>,
+        );
+        expect(container.querySelector("a")).toBeNull();
+        expect(container.textContent).toBe("CUS1");
     });
 
     test("falls back to the raw value for an unknown choice", () => {

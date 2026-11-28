@@ -25,6 +25,11 @@
 - Saved views on record types a person may not view are left out for them (menu, command
   palette, `_view=`, MCP and the assistant), and so are others' workspaces whose views are all
   left out. Opening such a view is now "not found" rather than a permission error.
+- New `crudkit.backends.ObjectPermissionBackend`: opt in through `AUTHENTICATION_BACKENDS` (after
+  `ModelBackend`) and `user.has_perm("<app>.<action>_<model>", obj)` answers for a CrudKit record
+  from the same model permissions, owner access and row rules the app applies
+  (`crudkit.authorization.has_object_permission`). Without an object, or for a permission that
+  doesn't name the record's model, it says no and `ModelBackend` answers as before.
 
 ## 0.11.1 (2026-11-28)
 

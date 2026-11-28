@@ -101,6 +101,10 @@ permission and can be narrowed further with
 The same rules decide which change log entries, notes, external ids and work
 logs (`CHG`, `FEI`, `EXT`, `WLG`) a person sees: only those about records they
 may view (see "History and undo" in `docs/concepts.md`).
+To have Django's `user.has_perm("<app>.<action>_<model>", obj)` answer from
+the same rules, add `"crudkit.backends.ObjectPermissionBackend"` to
+`AUTHENTICATION_BACKENDS` after `ModelBackend` (see "Permissions" in
+`docs/concepts.md`).
 
 ## Settings
 

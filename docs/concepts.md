@@ -362,6 +362,40 @@ id), which waits for Confirm like any other proposal. Agents aren't asked to,
 and all of an `AIC`'s fields are `approval_fields`, so MCP clients and agents
 can only propose edits.
 
+## Permissions
+
+CrudKit uses Django's permissions as they are. Every record type has the four
+model permissions (`view`, `add`, `change`, `delete`), checked through
+`user.has_perm` as Django's `ModelBackend` answers it; `owner_access` lets
+people view and change the rows they created without them.
+
+Django's `user.has_perm(perm, obj)` also takes a record, but `ModelBackend`
+answers nothing for one, and nothing in Django filters a list by it: DRF and
+the admin do that in `get_queryset`. CrudKit's `get_queryset` is
+`CrudKitSettings.get_authorized_queryset(user, queryset, action)`, the model's
+row rules, which every reader and writer (REST, MCP, the assistant, agents,
+change streams) applies through `crudkit.authorization`. Change log entries,
+notes, external ids and work logs follow the record they are about (see
+[History and undo](#history-and-undo)).
+
+To have `user.has_perm("<app>.<action>_<model>", obj)` answer from the same
+rules (in templates, the admin or a project's own views), add the object
+permission backend after `ModelBackend`:
+
+```python
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "crudkit.backends.ObjectPermissionBackend",
+]
+```
+
+It answers through `crudkit.authorization.has_object_permission`, so the model
+permission, owner access and the row rules all count, and superusers and
+inactive users behave as elsewhere in Django. It only answers for a CrudKit
+record and a permission naming that record's own model; for anything else
+(no object, another model's permission, a field permission) it says no and
+leaves the answer to `ModelBackend`.
+
 ## Restricted fields
 
 Model permissions decide who may see and change a record type. Field

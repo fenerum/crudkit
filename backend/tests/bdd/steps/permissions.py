@@ -11,6 +11,9 @@ Phrases this area adds:
 - (`When Bob looks at "Acme"` comes from steps/history.py)
 - `When Bob creates a customer "Globex"`
 - `Then the list holds "Acme" and "Globex"` / `Then the list holds only "Acme"` / `Then the list holds nothing`
+- `Given the project lets Django answer for single records` (the object permission backend)
+- `Then Django lets Alice change "Acme"` / `Then Django does not let Alice change and delete "Acme"` /
+  `... does not let Alice view "Acme" when asked about topics` (a permission of another type)
 
 Shared with the other step modules of this area: `labels_phrase` (`phrase` plus `{x:Labels}`
 for `"a", "b" and "c"`, converted to a list) and `patch_for_scenario`.
@@ -115,3 +118,35 @@ def the_list_holds(world, labels):
 def the_list_holds_nothing(world):
     listed = _listed(world)
     assert listed == [], listed
+
+
+# Django's own `user.has_perm(perm, obj)`
+
+
+@given("the project lets Django answer for single records")
+def object_permission_backend(settings):
+    settings.AUTHENTICATION_BACKENDS = [
+        "django.contrib.auth.backends.ModelBackend",
+        "crudkit.backends.ObjectPermissionBackend",
+    ]
+
+
+def _django_says(world, name, action, label, model=None):
+    record = world.record(label)
+    meta = (model or type(record))._meta
+    return world.user(name).has_perm(f"{meta.app_label}.{action}_{meta.model_name}", record)
+
+
+@then(phrase('Django lets {name:Actor} {action:Perms} "{label:Q}"'))
+def django_lets(world, name, action, label):
+    assert all(_django_says(world, name, one, label) for one in action)
+
+
+@then(phrase('Django does not let {name:Actor} {action:Perms} "{label:Q}"'))
+def django_does_not_let(world, name, action, label):
+    assert not any(_django_says(world, name, one, label) for one in action)
+
+
+@then(phrase('Django does not let {name:Actor} {action:Perms} "{label:Q}" when asked about {model:Model}'))
+def django_does_not_let_as(world, name, action, label, model):
+    assert not any(_django_says(world, name, one, label, model) for one in action)

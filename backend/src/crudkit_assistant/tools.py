@@ -33,7 +33,7 @@ from crudkit.authorization import (
     has_action_permission,
     has_model_permission,
 )
-from crudkit.field_access import hidden_fields, read_only_fields
+from crudkit.field_access import for_ai, hidden_fields, read_only_fields
 from crudkit.models import BaseCrudKitModel, ChangeLog, parse_ck_id
 from crudkit_api import records, services
 from crudkit_api.metadata import build_instance_metadata, related_queryset, reverse_relations
@@ -72,6 +72,12 @@ def describe_call(tool_name: str, args: dict) -> str:
         "open_create_form": f"Opening a new {args.get('type') or 'record'} form",
     }
     return labels.get(tool_name, f"Running {tool_name}")
+
+
+def _in_thread(fn):
+    """`fn` as a coroutine run in a worker thread, working for the AI (see
+    `crudkit.field_access.for_ai`), so tools never hand it excluded fields."""
+    return sync_to_async(for_ai()(fn))
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +123,7 @@ async def get_object(ctx: RunContext[AssistantDeps], id: str | None = None) -> s
         context = ai_context(instance, _load_user(ctx.deps))
         return f"{instance.__class__._meta.verbose_name} {instance.id}\n{context}"
 
-    return await sync_to_async(_run)()
+    return await _in_thread(_run)()
 
 
 async def describe_object(ctx: RunContext[AssistantDeps], id: str | None = None) -> dict[str, Any]:
@@ -136,7 +142,7 @@ async def describe_object(ctx: RunContext[AssistantDeps], id: str | None = None)
             return {"error": error}
         return build_instance_metadata(instance, user=_load_user(ctx.deps))
 
-    return await sync_to_async(_run)()
+    return await _in_thread(_run)()
 
 
 async def get_changelog(
@@ -157,7 +163,7 @@ async def get_changelog(
             return "ERROR: this user may not view change history."
         return services.get_changelog(instance, limit, user=_load_user(ctx.deps))
 
-    return await sync_to_async(_run)()
+    return await _in_thread(_run)()
 
 
 async def get_feed(
@@ -170,7 +176,7 @@ async def get_feed(
         instance, error = _load_instance(ctx.deps, id)
         return services.get_feed(instance, limit) if instance is not None else f"ERROR: {error}"
 
-    return await sync_to_async(_run)()
+    return await _in_thread(_run)()
 
 
 async def get_related(
@@ -203,7 +209,7 @@ async def get_related(
             for obj in related_queryset(instance, relation, user)[:limit]
         ]
 
-    return await sync_to_async(_run)()
+    return await _in_thread(_run)()
 
 
 async def _records_call(ctx: RunContext[AssistantDeps], fn, *args, **kwargs):
@@ -215,7 +221,7 @@ async def _records_call(ctx: RunContext[AssistantDeps], fn, *args, **kwargs):
         except ValueError as exc:
             return {"error": str(exc)}
 
-    return await sync_to_async(_run)()
+    return await _in_thread(_run)()
 
 
 async def search(ctx: RunContext[AssistantDeps], query: str) -> list[dict[str, Any]] | dict:
@@ -316,7 +322,7 @@ async def get_screen_rows(ctx: RunContext[AssistantDeps], which: str = "selected
             out.append({"id": object_id, "context": ai_context(instance, user)})
         return out
 
-    return await sync_to_async(_run)()
+    return await _in_thread(_run)()
 
 
 # ---------------------------------------------------------------------------
@@ -415,7 +421,7 @@ async def _propose(
     """Shared helper: persist a proposal, push the pending envelope to the
     consumer's outbox, and return a string the model treats as the tool result."""
     try:
-        envelope = await sync_to_async(_make_proposal)(ctx.deps, object_id, kind, label, payload, reasoning)
+        envelope = await _in_thread(_make_proposal)(ctx.deps, object_id, kind, label, payload, reasoning)
     except PermissionError as exc:
         return f"ERROR: {exc}"
     await _emit(ctx, envelope)
@@ -468,7 +474,7 @@ async def propose_action(
         valid = list(getattr(instance, "_actions", {}).keys())
         return None, [name for name in valid if has_action_permission(_load_user(ctx.deps), instance, name)]
 
-    error, valid_actions = await sync_to_async(_validate)()
+    error, valid_actions = await _in_thread(_validate)()
     if error:
         return f"ERROR: {error}"
     if action_name not in valid_actions:
@@ -498,7 +504,7 @@ async def propose_patch(
             return error
         return _field_errors(instance.__class__, fields, _load_user(ctx.deps))
 
-    if error := await sync_to_async(_check)():
+    if error := await _in_thread(_check)():
         return f"ERROR: {error}"
     return await _propose(ctx, id, AssistantProposal.Kind.PATCH, patch_label(fields), {"fields": fields}, reasoning)
 
@@ -558,7 +564,7 @@ async def propose_bulk_patch(
         return envelopes, refused, unchanged
 
     try:
-        envelopes, refused, unchanged = await sync_to_async(_run)()
+        envelopes, refused, unchanged = await _in_thread(_run)()
     except ValueError as exc:
         return f"ERROR: {exc}"
     for envelope in envelopes:
@@ -622,7 +628,7 @@ async def propose_create(
         return _file_proposal(ctx.deps, user, model, None, AssistantProposal.Kind.CREATE, label, payload, reasoning)
 
     try:
-        envelope = await sync_to_async(_run)()
+        envelope = await _in_thread(_run)()
     except PermissionDenied:
         return f"ERROR: you may not create {type} records."
     except ValueError as exc:
@@ -638,13 +644,13 @@ async def propose_revert(ctx: RunContext[AssistantDeps], change_set: str, reason
 
     def _target():
         try:
-            entries = services.check_revertible(uuid.UUID(str(change_set)))
-        except ValueError as exc:
+            entries = services.check_revertible(uuid.UUID(str(change_set)), _load_user(ctx.deps))
+        except (ValueError, PermissionDenied) as exc:
             return None, str(exc)
         newest = entries[0]
         return f"{newest.related_content_type.model_class().TYPE_ID}{newest.related_object_id}", None
 
-    target, error = await sync_to_async(_target)()
+    target, error = await _in_thread(_target)()
     if error:
         return f"ERROR: {error}"
     label = f"Undo change {str(change_set)[:8]}"
@@ -707,7 +713,7 @@ async def fill_form(ctx: RunContext[AssistantDeps], fields: dict[str, Any], reas
         return model, _checked_form_fields(user, model, fields)
 
     try:
-        model, values = await sync_to_async(_run)()
+        model, values = await _in_thread(_run)()
     except PermissionDenied:
         return f"ERROR: you may not create {form.type_id} records."
     except ValueError as exc:
@@ -739,7 +745,7 @@ async def open_create_form(
         return model, _checked_form_fields(user, model, fields)
 
     try:
-        model, values = await sync_to_async(_run)()
+        model, values = await _in_thread(_run)()
     except PermissionDenied:
         return f"ERROR: you may not create {type} records."
     except ValueError as exc:

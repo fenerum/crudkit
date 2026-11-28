@@ -20,6 +20,7 @@ from phonenumber_field.phonenumber import PhoneNumber
 
 from crudkit import audit
 from crudkit.authorization import about_viewable_records, all_rows
+from crudkit.field_access import ai_excluded_fields
 from crudkit.fields import DEFAULT_CURRENCY, CurrencyField, IconField, ModelField
 from crudkit.utils import get_model_types, get_system_user
 
@@ -324,9 +325,10 @@ class BaseCrudKitModel(models.Model):
         return self.default_ai_context()
 
     def default_ai_context(self, exclude=()) -> str:
-        """The record's fields as `verbose name: value` lines, less `exclude`."""
+        """The record's fields as `verbose name: value` lines, less `exclude` and
+        the fields never given to an AI (`CrudKitSettings.mcp_exclude_fields`)."""
         parts = []
-        skip = {"deleted", "merged_into", "id", "created_by", "updated_by", *exclude}
+        skip = {"deleted", "merged_into", "id", "created_by", "updated_by", *exclude, *ai_excluded_fields(type(self))}
         for field in self._meta.get_fields():
             if not field.concrete or field.name in skip:
                 continue
@@ -444,6 +446,10 @@ class BaseCrudKitModel(models.Model):
         assistant_tools = []
         # Leave this model out of the MCP server's generated tools.
         mcp_exclude = False
+        # Fields never given to MCP clients, the in-app assistant or agents,
+        # whatever the person may see (superusers too), e.g. ["cpr_number"].
+        # See crudkit.field_access.for_ai.
+        mcp_exclude_fields = []
         # Fields MCP clients and agents may only propose changes to; a person
         # confirms them. See crudkit.authorization.requires_approval.
         approval_fields = []

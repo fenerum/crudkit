@@ -175,7 +175,10 @@ Every call is filtered through the token user's model, row and action
 permissions, so a type the user can't view isn't listed and can't be read.
 CrudKit's own models and Django's (including `User`) are not exposed, except
 background agents (`AGT`), which clients can propose; narrow the rest with `CRUDKIT_MCP_MODELS = ["CMP", "PER", ...]` or opt a
-single model out with `CrudKitSettings.mcp_exclude = True`.
+single model out with `CrudKitSettings.mcp_exclude = True`. To keep a model
+but never give some of its fields to MCP clients, the assistant or agents
+(whatever the person may see, superusers included), list them in
+`CrudKitSettings.mcp_exclude_fields = ["cpr_number"]`.
 
 ## Background agents
 

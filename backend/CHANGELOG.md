@@ -11,6 +11,17 @@
   Previously anyone with `view_changelog` could read every entry, old values included.
   Behaviour change: these lists return fewer rows for people with row rules or without view
   permission on some types.
+- New `CrudKitSettings.mcp_exclude_fields`: fields never given to MCP clients, the in-app
+  assistant or agents, whatever the person may see (superusers too), while the app still shows
+  them to whoever may see them. MCP reads, search, aggregates and `get_record`'s change log
+  leave them out; filtering, sorting and grouping by them, writes, proposals and undo of a
+  change to them are refused. The assistant's record tools, `default_ai_context()` (and so AI
+  fields) and the `[Screen]` block leave them out too. Built on the restricted-field checks
+  through `crudkit.field_access.for_ai()`, a context manager project code can use as well. New
+  system check `crudkit.E006` for unknown names. The `[Screen]` block now also drops typed form
+  values and list filters on restricted fields the person may not see, and an undo proposal
+  that would write a field the person may not change is refused when it is made, not only when
+  it is confirmed.
 
 ## 0.11.1 (2026-11-28)
 

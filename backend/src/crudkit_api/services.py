@@ -69,7 +69,7 @@ class RequestShim:
 def get_search_fields(model, user=None) -> list[str]:
     """The model's `search_fields`, less those through a field `user` may not see."""
     names = list(getattr(getattr(model, "CrudKitSettings", None), "search_fields", None) or [])
-    hidden = hidden_fields(user, model) if user is not None else set()
+    hidden = hidden_fields(user, model)
     return [name for name in names if name.split("__")[0] not in hidden]
 
 
@@ -146,7 +146,7 @@ def get_changelog(instance, limit: int = 20, user=None) -> list[dict[str, Any]]:
     """Recent ChangeLog entries for `instance`: {at, by, action, source, client,
     label, change_set, field_changes: {field: [old, new]}}. With `user`, the
     fields they may not see are left out."""
-    hidden = hidden_fields(user, instance.__class__) if user is not None else set()
+    hidden = hidden_fields(user, instance.__class__)
     ct = ContentType.objects.get_for_model(instance.__class__)
     qs = ChangeLog.objects.filter(related_content_type=ct, related_object_id=instance.pk).order_by("-updated_at")[
         :limit
@@ -170,7 +170,7 @@ def get_history(instance, limit: int = 200, user=None) -> list[dict[str, Any]]:
     """ChangeLog entries for `instance`, newest first, grouped into the change
     sets that produced them, each flagged with whether it can be reverted.
     With `user`, the fields they may not see are left out."""
-    hidden = hidden_fields(user, instance.__class__) if user is not None else set()
+    hidden = hidden_fields(user, instance.__class__)
     ct = ContentType.objects.get_for_model(instance.__class__)
     entries = list(
         ChangeLog.objects.filter(related_content_type=ct, related_object_id=instance.pk)
@@ -546,9 +546,14 @@ REVERTIBLE_ACTIONS = [
 ]
 
 
-def check_revertible(change_set) -> list[ChangeLog]:
+# Undoing these writes the logged old values back.
+FIELD_WRITING_ACTIONS = (ChangeLog.Action.UPDATE, ChangeLog.Action.ACTION, ChangeLog.Action.REVERT)
+
+
+def check_revertible(change_set, user=None) -> list[ChangeLog]:
     """The change set's entries, newest first. Raises ValueError if it cannot
-    be reverted."""
+    be reverted. With `user`, raises PermissionDenied if undoing it writes a
+    field they may not change, so a proposal to undo it is refused up front."""
     entries = list(
         ChangeLog.objects.filter(change_set=change_set)
         .select_related("related_content_type")
@@ -562,6 +567,10 @@ def check_revertible(change_set) -> list[ChangeLog]:
         raise ValueError("This change was recorded before undo was available and cannot be reverted")
     if ChangeLog.objects.filter(revert_of=change_set).exists():
         raise ValueError("This change has already been reverted")
+    if user is not None:
+        for entry in entries:
+            if entry.action in FIELD_WRITING_ACTIONS:
+                require_editable_fields(user, entry.related_content_type.model_class(), entry.field_changes or {})
     return entries
 
 
@@ -621,7 +630,7 @@ def _require_revert_permission(user, entry, instance):
     permission = "delete" if entry.action == ChangeLog.Action.CREATE else "change"
     if not has_object_permission(user, instance, permission):
         raise PermissionDenied(f"You may not {permission} {instance}")
-    if entry.action in (ChangeLog.Action.UPDATE, ChangeLog.Action.ACTION, ChangeLog.Action.REVERT):
+    if entry.action in FIELD_WRITING_ACTIONS:
         # Undo writes the old values back, so it needs the right to change each field.
         require_editable_fields(user, instance.__class__, entry.field_changes or {})
     if entry.action == ChangeLog.Action.ACTION:

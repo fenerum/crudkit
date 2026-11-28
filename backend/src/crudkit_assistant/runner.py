@@ -38,6 +38,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.toolsets import FunctionToolset
 
 from crudkit import llm
+from crudkit.field_access import for_ai
 from crudkit_assistant.agent import assistant_agent
 from crudkit_assistant.deps import AssistantDeps
 from crudkit_assistant.screen import describe_screen, screen_model
@@ -85,8 +86,15 @@ async def run_turn(
 
     `on_event` receives, in order: `thinking_delta` / `text_delta` {text},
     `tool_start` {id, tool, label}, `tool_end` {id, ok} and `tool_call_pending`
-    envelopes."""
+    envelopes.
 
+    The whole turn works for the AI (`for_ai`): the screen block, the
+    instructions and every tool, the project's own included."""
+    with for_ai():
+        return await _run_turn(user_prompt, deps, message_history, on_event)
+
+
+async def _run_turn(user_prompt, deps, message_history, on_event) -> TurnResult:
     if not llm.is_configured():
         logger.warning("Assistant turn skipped: no CrudKit AI model configured")
         return TurnResult(

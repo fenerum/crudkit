@@ -11,15 +11,19 @@ from typing import Any
 from django.core.exceptions import PermissionDenied
 
 from crudkit.authorization import has_model_permission, require_object_permission
+from crudkit.field_access import for_ai
 from crudkit_api import records
 from crudkit_api.services import create_note, create_object, patch_fields, revert_change_set, run_action
 
 logger = logging.getLogger(__name__)
 
 
+@for_ai()
 def execute_proposal(proposal, user, request=None) -> dict[str, Any]:
     """Dispatch a confirmed proposal to the right executor. Raises on failure;
-    `AssistantProposal.apply()` converts that to status=FAILED."""
+    `AssistantProposal.apply()` converts that to status=FAILED. An AI wrote the
+    proposal, so it can't set a field no AI may get (`for_ai`), even once a
+    person confirms it."""
     if proposal.kind == proposal.Kind.CREATE:
         return _create(proposal, user, request)
     instance = proposal.target

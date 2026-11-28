@@ -363,7 +363,7 @@ def _undo(user, arguments: dict, propose=False) -> dict:
     # Undoing a change to an approval field (or an approval-required action) is
     # itself that change, so it needs approval too.
     if propose or services.revert_requires_approval(change_set):
-        newest = services.check_revertible(change_set)[0]
+        newest = services.check_revertible(change_set, user)[0]
         type_id = newest.related_content_type.model_class().TYPE_ID
         model, instance = records.get_instance(user, f"{type_id}{newest.related_object_id}", "change")
         label = f"Undo change {str(change_set)[:8]}"

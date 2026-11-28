@@ -24,6 +24,8 @@ the assistant, imports, bulk edits and undo) asks this module, so a field is
 hidden or read-only the same way everywhere.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from enum import StrEnum
 
 from django.core.exceptions import PermissionDenied
@@ -57,20 +59,42 @@ def permission_name(model, field: str, action: str) -> str:
     return f"{model._meta.app_label}.{codename(model, field, action)}"
 
 
+_for_ai: ContextVar[bool] = ContextVar("crudkit_for_ai", default=False)
+
+
+@contextmanager
+def for_ai():
+    """Mark the code inside as working for an AI: an MCP client, the in-app
+    assistant or an agent. There, the model's `CrudKitSettings.mcp_exclude_fields`
+    are hidden from everyone, superusers and code without a person included, as
+    `translation.override` sets a language. Also a decorator."""
+    token = _for_ai.set(True)
+    try:
+        yield
+    finally:
+        _for_ai.reset(token)
+
+
+def ai_excluded_fields(model) -> set[str]:
+    """Fields of `model` never given to an AI: `CrudKitSettings.mcp_exclude_fields`."""
+    return set(getattr(getattr(model, "CrudKitSettings", None), "mcp_exclude_fields", None) or ())
+
+
 def field_access(user, model) -> dict[str, str | None]:
     """`{field: "view" | "edit" | None}` for the restricted fields of `model`;
-    None means hidden. Fields left out are open."""
-    rules = declared(model)
-    if not rules or user is None:
-        return {}
+    None means hidden. Fields left out are open. Inside `for_ai()`, the fields
+    excluded from AI are hidden too."""
     access: dict[str, str | None] = {}
-    for field, level in rules.items():
-        if user.has_perm(permission_name(model, field, CHANGE)):
-            access[field] = EDIT
-        elif level == Restrict.edit or user.has_perm(permission_name(model, field, VIEW)):
-            access[field] = VIEW
-        else:
-            access[field] = None
+    if user is not None:
+        for field, level in declared(model).items():
+            if user.has_perm(permission_name(model, field, CHANGE)):
+                access[field] = EDIT
+            elif level == Restrict.edit or user.has_perm(permission_name(model, field, VIEW)):
+                access[field] = VIEW
+            else:
+                access[field] = None
+    if _for_ai.get():
+        access.update(dict.fromkeys(ai_excluded_fields(model)))
     return access
 
 

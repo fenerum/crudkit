@@ -53,6 +53,9 @@ class Book(BaseCrudKitModel):
   on screen.
 - `mcp_exclude` — set to `True` to leave the model out of the MCP server's
   generated tools (`crudkit_mcp`).
+- `mcp_exclude_fields` — fields never given to MCP clients, the in-app
+  assistant or agents, whatever the person may see, e.g. `["cpr_number"]` (see
+  [Fields no AI may get](#fields-no-ai-may-get)).
 - `approval_fields` — fields MCP clients and agents may only propose changes
   to (see [Approvals](#approvals)).
 - `default_inlines` — related lists the detail page shows when no `Layout`
@@ -394,7 +397,9 @@ hidden or read-only the same way everywhere:
   what it lists.
 - **History and undo.** The History tab and the change log list and detail
   leave hidden fields out of each entry's `field_changes`. Undoing a change needs permission to change every field it touched.
-- **Bulk edits, imports, MCP and the assistant.** The same rules apply. MCP
+- **Bulk edits, imports, MCP and the assistant.** The same rules apply (for
+  fields no AI may get whoever the person is, see
+  [Fields no AI may get](#fields-no-ai-may-get)). MCP
   `describe_types` lists only the fields the person may write, and
   `get_record` and `list_records` leave hidden fields out. The assistant's
   record descriptions and summaries leave them out too, unless a model writes
@@ -404,6 +409,50 @@ hidden or read-only the same way everywhere:
 
 The SPA drops hidden columns from shared views and layouts. A board or chart
 that groups or plots by a hidden field opens as a plain list.
+
+## Fields no AI may get
+
+Some data may be seen by the right people in the app but must never reach a
+language model: a national ID number HR may look up, say. A model lists such
+fields in `CrudKitSettings.mcp_exclude_fields`:
+
+```python
+class Employee(BaseCrudKitModel):
+    class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
+        restricted_fields = {"cpr_number": Restrict.view}  # HR only, in the app
+        mcp_exclude_fields = ["cpr_number"]  # and never to an AI, HR included
+```
+
+They are hidden from MCP clients, the in-app assistant and agents for
+everyone, superusers included, and stay visible in the app to whoever may see
+them. This is the field-level counterpart of `mcp_exclude`, which leaves a whole
+model out of MCP (and only MCP); here the model stays available and only the
+fields are kept back.
+
+It works through the same `crudkit.field_access` checks as restricted fields,
+so every reader and writer treats the fields as hidden:
+
+- **MCP.** `describe_types` doesn't list them (fields, filters, columns,
+  totals); `get_record`, `list_records`, `search` and `aggregate_records`
+  leave them out, including the change log `field_changes` of `get_record`.
+  Filtering, sorting or grouping by them is refused, and so are writes,
+  proposals and undoing a change set that touched them.
+- **The assistant and agents.** `get_object`, `describe_object`,
+  `get_changelog`, `get_feed`, `get_related`, `get_record` and the other record
+  tools leave them out; `propose_*` and `fill_form` can't set them. The
+  `[Screen]` block drops values typed into them and list filters on them (and,
+  for the person, the restricted fields they may not see). A confirmed
+  proposal can't write them either.
+- **`default_ai_context()`** always leaves them out, so AI fields don't send
+  them to the model either. A model that writes its own `get_ai_context()`
+  decides what it puts in that text.
+
+The switch is `crudkit.field_access.for_ai()`, a context manager (and
+decorator) like Django's `translation.override`: the MCP server, `run_turn`
+(chat and agents, including a project's own `assistant_tools`), the
+assistant's tools, the `[Screen]` block and proposal execution run inside it.
+Project code that hands records to an LLM some other way can use it too.
+System check `crudkit.E006` reports a name that isn't a field of the model.
 
 ## History and undo
 

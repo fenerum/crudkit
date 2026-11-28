@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 
 from crudkit.audit import audit
+from crudkit.field_access import for_ai
 from crudkit_mcp.conf import RATE_PERIODS, write_rate
 from crudkit_mcp.tools import get_tools
 
@@ -27,6 +28,7 @@ class MCPServer:
         self.oauth_scopes = oauth_scopes or []
         self.token = token
 
+    @for_ai()
     def handle_message(self, message: dict) -> dict | None:
         if not isinstance(message, dict):
             return self._error_response(None, -32600, "Invalid Request: expected a single JSON-RPC object")

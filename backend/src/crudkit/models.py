@@ -19,6 +19,7 @@ from django.utils.translation import gettext_lazy as _
 from phonenumber_field.phonenumber import PhoneNumber
 
 from crudkit import audit
+from crudkit.authorization import about_viewable_records, all_rows
 from crudkit.fields import DEFAULT_CURRENCY, CurrencyField, IconField, ModelField
 from crudkit.utils import get_model_types, get_system_user
 
@@ -467,9 +468,9 @@ class BaseCrudKitModel(models.Model):
         # fields: {field: DependentField(...)}. See crudkit.dependencies.
         dependent_fields = {}
 
-        @staticmethod
-        def get_authorized_queryset(user, queryset, action):
-            return queryset
+        # Row rules: the rows `user` may `action` ("view", "add", "change",
+        # "delete"), as DRF's and the admin's `get_queryset`. Default: all of them.
+        get_authorized_queryset = staticmethod(all_rows)
 
         @staticmethod
         def has_action_permission(user, instance, action_name):
@@ -860,12 +861,23 @@ class FeedItem(BaseCrudKitModel):
     class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
         allowed_prefills = ["parent_content_type", "parent_object"]
 
+        @staticmethod
+        def get_authorized_queryset(user, queryset, action):
+            # Visible to those who may view the record whose feed it is.
+            return about_viewable_records(user, queryset, "parent_content_type", "parent_object_id")
+
     class Meta:
         ordering = ["-created_at"]
         indexes = [
             models.Index(fields=["parent_content_type", "parent_object_id"]),
             models.Index(fields=["related_content_type", "related_object_id"]),
         ]
+
+
+def about_related_records(user, queryset, action):
+    """Row rule of entries about a `related_object` (change log entries, external
+    IDs, work logs): visible to those who may view that record."""
+    return about_viewable_records(user, queryset, "related_content_type", "related_object_id")
 
 
 class ExternalObject(BaseCrudKitModel):
@@ -877,8 +889,9 @@ class ExternalObject(BaseCrudKitModel):
     related_object_id = CrudKitPositiveIntegerField(editable=False, null=True)
     related_object = GenericForeignKey("related_content_type", "related_object_id")
 
-    class CrudKitSettings:
+    class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
         search_fields = ["system_id"]
+        get_authorized_queryset = staticmethod(about_related_records)
 
     class Meta:
         unique_together = ["system_name", "system_id", "related_content_type"]
@@ -1032,6 +1045,9 @@ class ChangeLog(BaseCrudKitModel):
 
     objects = ChangeLogManager()
 
+    class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
+        get_authorized_queryset = staticmethod(about_related_records)
+
     class Meta:
         indexes = [
             models.Index(fields=["updated_at"]),
@@ -1125,6 +1141,7 @@ class WorkLog(BaseCrudKitModel):
     class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
         allowed_prefills = ["related_content_type", "related_object_id"]
         search_fields = []
+        get_authorized_queryset = staticmethod(about_related_records)
 
 
 class ExchangeRate(BaseCrudKitModel):

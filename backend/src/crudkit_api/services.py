@@ -27,7 +27,7 @@ from crudkit.authorization import (
     require_object_permission,
     requires_approval,
 )
-from crudkit.field_access import hidden_fields, require_editable_fields
+from crudkit.field_access import hidden_fields, require_editable_fields, visible_changes
 from crudkit.models import (
     ChangeLog,
     FeedItem,
@@ -140,11 +140,6 @@ def add_to_feed(parent, record) -> None:
         related_object_id=record.pk,
         defaults={"created_by": record.created_by, "updated_by": record.created_by},
     )
-
-
-def visible_changes(field_changes, hidden) -> dict:
-    """A ChangeLog entry's `field_changes` less the fields in `hidden`."""
-    return {name: change for name, change in (field_changes or {}).items() if name not in hidden}
 
 
 def get_changelog(instance, limit: int = 20, user=None) -> list[dict[str, Any]]:

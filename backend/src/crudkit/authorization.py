@@ -1,5 +1,8 @@
+from contextvars import ContextVar
+
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
-from django.db.models import Model, QuerySet
+from django.db.models import Model, Q, QuerySet
 
 from crudkit.utils import get_model_types
 
@@ -29,6 +32,61 @@ def has_model_permission(user, model: type[Model], action: str) -> bool:
     if not getattr(user, "is_authenticated", False):
         return False
     return _has_django_permission(user, model, action) or _owner_access(model, action)
+
+
+def all_rows(user, queryset: QuerySet, action: str) -> QuerySet:
+    """The default `CrudKitSettings.get_authorized_queryset`: no row rules."""
+    return queryset
+
+
+def has_row_rules(model: type[Model]) -> bool:
+    rules = getattr(getattr(model, "CrudKitSettings", None), "get_authorized_queryset", None)
+    return rules is not None and rules is not all_rows
+
+
+def narrows_rows(user, model: type[Model]) -> bool:
+    """Whether `get_authorized_queryset` may leave out some of `model`'s rows for
+    `user`: the model has row rules, or `user` only sees the rows they created."""
+    if getattr(user, "is_superuser", False):
+        return False
+    return has_row_rules(model) or (_owner_access(model, "view") and not _has_django_permission(user, model, "view"))
+
+
+def viewable_type_ids(user) -> list[str]:
+    return [type_id for type_id, model in get_model_types().items() if has_model_permission(user, model, "view")]
+
+
+# The entry models whose rules `about_viewable_records` is resolving: a change
+# log entry about a note follows the note's rule, which follows its record's.
+_resolving: ContextVar[frozenset] = ContextVar("crudkit_resolving_entries", default=frozenset())
+
+
+def about_viewable_records(user, queryset: QuerySet, ct_field: str, id_field: str) -> QuerySet:
+    """`queryset`, rows that are about another record (`ct_field`, `id_field`),
+    narrowed to those about a record `user` may view: none for a type they may
+    not view, all for a type without row rules, and for a type with row rules
+    those whose record is in its authorized queryset. One query, so pagination
+    and counts stay right. Rows about no record, or about a record of a type with
+    row rules that is gone, are left out (superusers see them, as
+    `get_authorized_queryset` doesn't narrow for them)."""
+    resolving = _resolving.get() | {queryset.model}
+    token = _resolving.set(resolving)
+    try:
+        viewable = [
+            model
+            for model in get_model_types().values()
+            if model not in resolving and has_model_permission(user, model, "view")
+        ]
+        plain, narrowed = [], Q(pk__in=[])
+        for model, content_type in ContentType.objects.get_for_models(*viewable).items():
+            if narrows_rows(user, model):
+                records = get_authorized_queryset(user, model._default_manager.all(), "view").values("pk")
+                narrowed |= Q(**{ct_field: content_type, f"{id_field}__in": records})
+            else:
+                plain.append(content_type.pk)
+    finally:
+        _resolving.reset(token)
+    return queryset.filter(Q(**{f"{ct_field}__in": plain}) | narrowed)
 
 
 def get_authorized_queryset(user, queryset: QuerySet, action: str = "view") -> QuerySet:

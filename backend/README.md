@@ -98,6 +98,9 @@ assistant operation. Projects that need row-level rules can override
 is one of `view`, `add`, `change`, or `delete`. Model actions require `change`
 permission and can be narrowed further with
 `CrudKitSettings.has_action_permission(user, instance, action_name)`.
+The same rules decide which change log entries, notes, external ids and work
+logs (`CHG`, `FEI`, `EXT`, `WLG`) a person sees: only those about records they
+may view (see "History and undo" in `docs/concepts.md`).
 
 ## Settings
 

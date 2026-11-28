@@ -392,8 +392,8 @@ hidden or read-only the same way everywhere:
   parameter that filters by one is refused, and sorting by one is ignored. A
   saved view's own filters still apply, since whoever shares a view decides
   what it lists.
-- **History and undo.** The History tab and change logs leave hidden fields
-  out. Undoing a change needs permission to change every field it touched.
+- **History and undo.** The History tab and the change log list and detail
+  leave hidden fields out of each entry's `field_changes`. Undoing a change needs permission to change every field it touched.
 - **Bulk edits, imports, MCP and the assistant.** The same rules apply. MCP
   `describe_types` lists only the fields the person may write, and
   `get_record` and `list_records` leave hidden fields out. The assistant's
@@ -440,6 +440,26 @@ tab, MCP `get_record`'s `changelog`, the assistant's `get_changelog`) needs the
 `view_changelog` permission as well as seeing the record: it shows old values
 and who changed what. Syncs through `update_or_create_external` log only
 when something changed.
+
+The lists of change log entries, notes, external ids and work logs
+(`GET /api/v1/CHG/`, `FEI`, `EXT` and `WLG`, which the Inbox reads too) follow
+the record each entry is about; for a note, the record whose feed it is. The
+rule is those models' own `CrudKitSettings.get_authorized_queryset`, built on
+`crudkit.authorization.about_viewable_records`:
+
+- a type the person may not view: none of its entries;
+- a type without row rules: all of them;
+- a type with row rules (or that the person only sees through `owner_access`):
+  those whose record is in that type's authorized queryset.
+
+It is one filter in the query, so pagination and counts stay right. An entry
+about no record, or about a record that was removed from the database when its
+type has row rules (there is no row left to apply them to), is for superusers
+only. Entries about a removed record of a type without row rules stay visible
+to whoever may view that type, as the record would be. A change log entry about
+a note follows the note's record. The list and detail of change log entries also
+leave the fields the person may not see out of `field_changes`, as the History
+tab does.
 
 ## Importing from a spreadsheet
 

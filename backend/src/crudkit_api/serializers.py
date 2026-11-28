@@ -2,6 +2,7 @@ import copy
 import functools
 import mimetypes
 
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models
@@ -11,10 +12,11 @@ from rest_framework.fields import CharField, FileField
 
 from crudkit import dependencies
 from crudkit.authorization import get_authorized_queryset
-from crudkit.field_access import EDIT, field_access
+from crudkit.field_access import EDIT, field_access, hidden_fields, visible_changes
 from crudkit.fields import DEFAULT_CURRENCY
 from crudkit.fields import MoneyField as CrudKitMoneyField
 from crudkit.models import (
+    ChangeLog,
     CrudKitIDField,
     CrudKitPositiveIntegerField,
     field_value,
@@ -529,9 +531,23 @@ def _nested_relation_field(related_model, nested_depth):
     return RelatedField
 
 
+class ChangeLogSerializer(GenericSerializer):
+    """Leaves the fields the person may not see on the changed record out of
+    `field_changes`, as the per-record `history/` action does."""
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        content_type_id = instance.related_content_type_id
+        if data.get("field_changes") and content_type_id:
+            model = ContentType.objects.get_for_id(content_type_id).model_class()
+            hidden = hidden_fields(context_user(self.context), model) if model else set()
+            data["field_changes"] = visible_changes(data["field_changes"], hidden)
+        return data
+
+
 def get_serializer(mdl, depth=1, fields="__all__"):
     return type(
         "%sSerializer" % mdl.__name__,
-        (GenericSerializer,),
+        (ChangeLogSerializer if mdl is ChangeLog else GenericSerializer,),
         {"Meta": type("Meta", (object,), {"model": mdl, "fields": fields, "depth": depth})},
     )

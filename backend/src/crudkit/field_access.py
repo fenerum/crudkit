@@ -79,6 +79,11 @@ def hidden_fields(user, model) -> set[str]:
     return {name for name, level in field_access(user, model).items() if level is None}
 
 
+def visible_changes(field_changes, hidden) -> dict:
+    """A ChangeLog entry's `field_changes` less the fields in `hidden`."""
+    return {name: change for name, change in (field_changes or {}).items() if name not in hidden}
+
+
 def read_only_fields(user, model) -> set[str]:
     """Fields of `model` that `user` may not change: the hidden ones too."""
     return {name for name, level in field_access(user, model).items() if level != EDIT}

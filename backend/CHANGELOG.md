@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Change log entries, notes, external ids and work logs (`CHG`, `FEI`, `EXT`, `WLG`, and so the
+  Inbox) are only listed for records the person may view: none for a type they may not view,
+  all for a type without row rules, and for a type with row rules those about records in its
+  authorized queryset. Filtered in the query, so pagination and counts stay right. Entries about
+  no record, or about a removed record of a type with row rules, are for superusers only. The
+  change log list and detail also leave the fields a person may not see out of `field_changes`.
+  Previously anyone with `view_changelog` could read every entry, old values included.
+  Behaviour change: these lists return fewer rows for people with row rules or without view
+  permission on some types.
+
 ## 0.11.1 (2026-11-28)
 
 - Fix the active workspace's icon jumping in the rail: its label stays in place and only the

@@ -16,20 +16,10 @@ Without a channel layer nothing would ever be pushed, so the socket closes with
 
 from asgiref.sync import sync_to_async
 
-from crudkit.authorization import has_model_permission, has_object_permission
-from crudkit.models import BaseCrudKitModel
+from crudkit.authorization import has_object_permission, narrows_rows, viewable_type_ids
 from crudkit.realtime import group_name, user_group
 from crudkit.utils import get_model_types
 from crudkit_api.ws_auth import AuthenticatedConsumer
-
-
-def _viewable_type_ids(user) -> list[str]:
-    return [type_id for type_id, model in get_model_types().items() if has_model_permission(user, model, "view")]
-
-
-def _has_row_rules(model) -> bool:
-    rules = getattr(getattr(model, "CrudKitSettings", None), "get_authorized_queryset", None)
-    return rules is not None and rules is not BaseCrudKitModel.CrudKitSettings.get_authorized_queryset
 
 
 class ChangesConsumer(AuthenticatedConsumer):
@@ -42,7 +32,7 @@ class ChangesConsumer(AuthenticatedConsumer):
             await self.close(code=4503)
             return False
         self.user = user
-        self.groups_joined = [group_name(t) for t in await sync_to_async(_viewable_type_ids)(user)]
+        self.groups_joined = [group_name(t) for t in await sync_to_async(viewable_type_ids)(user)]
         self.groups_joined.append(user_group(user.pk))
         for group in self.groups_joined:
             await self.channel_layer.group_add(group, self.channel_name)
@@ -70,7 +60,8 @@ class ChangesConsumer(AuthenticatedConsumer):
         if model is None:
             return False
         # Joining the group already required model-level view permission, so
-        # only row-level rules need a query (one per socket per saved row).
-        if self.user.is_superuser or not _has_row_rules(model):
+        # only row-level rules (and owner access) need a query (one per socket
+        # per saved row).
+        if not narrows_rows(self.user, model):
             return True
         return await sync_to_async(has_object_permission)(self.user, model(pk=pk))

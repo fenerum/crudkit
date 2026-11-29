@@ -124,6 +124,14 @@ Feature: Only some people may see or change a field
       When Bob reads the history of "Acme"
       Then the history leaves out the email
 
+    Scenario: The change log list does not give away old or new values of the field
+      Given Bob can view change logs
+      And Alice changed the email of "Acme" to "deals@acme.test"
+      When Bob looks at the list of change logs
+      Then no entry in the list mentions the email
+      When Bob opens the change log entry about "Acme"
+      Then the entry does not mention the email
+
     Scenario: A person with the permission still sees and searches the field
       When Alice searches only customers for "legal@acme"
       Then the search finds "Acme"

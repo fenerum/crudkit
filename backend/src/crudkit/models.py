@@ -19,6 +19,8 @@ from django.utils.translation import gettext_lazy as _
 from phonenumber_field.phonenumber import PhoneNumber
 
 from crudkit import audit
+from crudkit.authorization import about_viewable_records, all_rows, viewable_type_ids
+from crudkit.field_access import ai_excluded_fields
 from crudkit.fields import DEFAULT_CURRENCY, CurrencyField, IconField, ModelField
 from crudkit.utils import get_model_types, get_system_user
 
@@ -323,9 +325,10 @@ class BaseCrudKitModel(models.Model):
         return self.default_ai_context()
 
     def default_ai_context(self, exclude=()) -> str:
-        """The record's fields as `verbose name: value` lines, less `exclude`."""
+        """The record's fields as `verbose name: value` lines, less `exclude` and
+        the fields never given to an AI (`CrudKitSettings.mcp_exclude_fields`)."""
         parts = []
-        skip = {"deleted", "merged_into", "id", "created_by", "updated_by", *exclude}
+        skip = {"deleted", "merged_into", "id", "created_by", "updated_by", *exclude, *ai_excluded_fields(type(self))}
         for field in self._meta.get_fields():
             if not field.concrete or field.name in skip:
                 continue
@@ -443,6 +446,10 @@ class BaseCrudKitModel(models.Model):
         assistant_tools = []
         # Leave this model out of the MCP server's generated tools.
         mcp_exclude = False
+        # Fields never given to MCP clients, the in-app assistant or agents,
+        # whatever the person may see (superusers too), e.g. ["cpr_number"].
+        # See crudkit.field_access.for_ai.
+        mcp_exclude_fields = []
         # Fields MCP clients and agents may only propose changes to; a person
         # confirms them. See crudkit.authorization.requires_approval.
         approval_fields = []
@@ -467,9 +474,9 @@ class BaseCrudKitModel(models.Model):
         # fields: {field: DependentField(...)}. See crudkit.dependencies.
         dependent_fields = {}
 
-        @staticmethod
-        def get_authorized_queryset(user, queryset, action):
-            return queryset
+        # Row rules: the rows `user` may `action` ("view", "add", "change",
+        # "delete"), as DRF's and the admin's `get_queryset`. Default: all of them.
+        get_authorized_queryset = staticmethod(all_rows)
 
         @staticmethod
         def has_action_permission(user, instance, action_name):
@@ -728,7 +735,9 @@ class View(BaseCrudKitModel):
         @staticmethod
         def get_authorized_queryset(user, queryset, action):
             if action == "view":
-                return queryset.filter(models.Q(public=True) | models.Q(created_by=user))
+                # Shared or own views, on types the person may view.
+                shared = queryset.filter(models.Q(public=True) | models.Q(created_by=user))
+                return shared.filter(model__in=viewable_type_ids(user))
             return queryset.filter(created_by=user)
 
     @classmethod
@@ -764,9 +773,19 @@ class Workspace(BaseCrudKitModel):
 
         @staticmethod
         def get_authorized_queryset(user, queryset, action):
-            if action == "view":
-                return queryset.filter(models.Q(public=True) | models.Q(created_by=user))
-            return queryset.filter(created_by=user)
+            if action != "view":
+                return queryset.filter(created_by=user)
+            shared = queryset.filter(models.Q(public=True) | models.Q(created_by=user))
+            # Leave out others' workspaces that only hold views the person may
+            # not see; their own stay, so they can fix them.
+            views = View.CrudKitSettings.get_authorized_queryset(user, View.objects.all(), "view")
+            visible = set(views.values_list("pk", flat=True))
+            unseen = [
+                workspace.pk
+                for workspace in shared.exclude(created_by=user)
+                if workspace.views and not visible.intersection(workspace.views)
+            ]
+            return shared.exclude(pk__in=unseen)
 
     def __str__(self):
         return self.name
@@ -860,12 +879,23 @@ class FeedItem(BaseCrudKitModel):
     class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
         allowed_prefills = ["parent_content_type", "parent_object"]
 
+        @staticmethod
+        def get_authorized_queryset(user, queryset, action):
+            # Visible to those who may view the record whose feed it is.
+            return about_viewable_records(user, queryset, "parent_content_type", "parent_object_id")
+
     class Meta:
         ordering = ["-created_at"]
         indexes = [
             models.Index(fields=["parent_content_type", "parent_object_id"]),
             models.Index(fields=["related_content_type", "related_object_id"]),
         ]
+
+
+def about_related_records(user, queryset, action):
+    """Row rule of entries about a `related_object` (change log entries, external
+    IDs, work logs): visible to those who may view that record."""
+    return about_viewable_records(user, queryset, "related_content_type", "related_object_id")
 
 
 class ExternalObject(BaseCrudKitModel):
@@ -877,8 +907,9 @@ class ExternalObject(BaseCrudKitModel):
     related_object_id = CrudKitPositiveIntegerField(editable=False, null=True)
     related_object = GenericForeignKey("related_content_type", "related_object_id")
 
-    class CrudKitSettings:
+    class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
         search_fields = ["system_id"]
+        get_authorized_queryset = staticmethod(about_related_records)
 
     class Meta:
         unique_together = ["system_name", "system_id", "related_content_type"]
@@ -1032,6 +1063,9 @@ class ChangeLog(BaseCrudKitModel):
 
     objects = ChangeLogManager()
 
+    class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
+        get_authorized_queryset = staticmethod(about_related_records)
+
     class Meta:
         indexes = [
             models.Index(fields=["updated_at"]),
@@ -1125,6 +1159,7 @@ class WorkLog(BaseCrudKitModel):
     class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
         allowed_prefills = ["related_content_type", "related_object_id"]
         search_fields = []
+        get_authorized_queryset = staticmethod(about_related_records)
 
 
 class ExchangeRate(BaseCrudKitModel):

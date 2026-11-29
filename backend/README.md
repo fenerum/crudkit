@@ -98,6 +98,13 @@ assistant operation. Projects that need row-level rules can override
 is one of `view`, `add`, `change`, or `delete`. Model actions require `change`
 permission and can be narrowed further with
 `CrudKitSettings.has_action_permission(user, instance, action_name)`.
+The same rules decide which change log entries, notes, external ids and work
+logs (`CHG`, `FEI`, `EXT`, `WLG`) a person sees: only those about records they
+may view (see "History and undo" in `docs/concepts.md`).
+To have Django's `user.has_perm("<app>.<action>_<model>", obj)` answer from
+the same rules, add `"crudkit.backends.ObjectPermissionBackend"` to
+`AUTHENTICATION_BACKENDS` after `ModelBackend` (see "Permissions" in
+`docs/concepts.md`).
 
 ## Settings
 
@@ -172,7 +179,10 @@ Every call is filtered through the token user's model, row and action
 permissions, so a type the user can't view isn't listed and can't be read.
 CrudKit's own models and Django's (including `User`) are not exposed, except
 background agents (`AGT`), which clients can propose; narrow the rest with `CRUDKIT_MCP_MODELS = ["CMP", "PER", ...]` or opt a
-single model out with `CrudKitSettings.mcp_exclude = True`.
+single model out with `CrudKitSettings.mcp_exclude = True`. To keep a model
+but never give some of its fields to MCP clients, the assistant or agents
+(whatever the person may see, superusers included), list them in
+`CrudKitSettings.mcp_exclude_fields = ["cpr_number"]`.
 
 ## Background agents
 

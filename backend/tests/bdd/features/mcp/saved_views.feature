@@ -76,10 +76,10 @@ Feature: An MCP client works from a saved view
     When an MCP client acting for Carol lists the view "Churned"
     Then the client is refused with "not found"
 
-  Scenario: A view of a type the person may not view is refused
+  Scenario: A view of a type the person may not view is not found
     Given Dave can view views
     When an MCP client acting for Dave lists the view "Churned"
-    Then the client is refused with "Permission denied"
+    Then the client is refused with "not found"
 
   Scenario: A deleted view is not found
     Given the view "Churned" was deleted

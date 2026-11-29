@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+- Change log entries, notes, external ids and work logs (`CHG`, `FEI`, `EXT`, `WLG`, and so the
+  Inbox) are only listed for records the person may view: none for a type they may not view,
+  all for a type without row rules, and for a type with row rules those about records in its
+  authorized queryset. Filtered in the query, so pagination and counts stay right. Entries about
+  no record, or about a removed record of a type with row rules, are for superusers only. The
+  change log list and detail also leave the fields a person may not see out of `field_changes`.
+  Previously anyone with `view_changelog` could read every entry, old values included.
+  Behaviour change: these lists return fewer rows for people with row rules or without view
+  permission on some types.
+- New `CrudKitSettings.mcp_exclude_fields`: fields never given to MCP clients, the in-app
+  assistant or agents, whatever the person may see (superusers too), while the app still shows
+  them to whoever may see them. MCP reads, search, aggregates and `get_record`'s change log
+  leave them out; filtering, sorting and grouping by them, writes, proposals and undo of a
+  change to them are refused. The assistant's record tools, `default_ai_context()` (and so AI
+  fields) and the `[Screen]` block leave them out too. Built on the restricted-field checks
+  through `crudkit.field_access.for_ai()`, a context manager project code can use as well. New
+  system check `crudkit.E006` for unknown names. The `[Screen]` block now also drops typed form
+  values and list filters on restricted fields the person may not see, and an undo proposal
+  that would write a field the person may not change is refused when it is made, not only when
+  it is confirmed.
+- Saved views on record types a person may not view are left out for them (menu, command
+  palette, `_view=`, MCP and the assistant), and so are others' workspaces whose views are all
+  left out. Opening such a view is now "not found" rather than a permission error.
+- A linked record (a forward foreign key, serialized nested in the REST API, MCP `get_record` and
+  the assistant) is only shown in full to people who may view it, by its model permission and
+  row rules; anyone else gets `{"id": "<CK-ID>"}`, which the SPA shows as the bare ID without a
+  link. Previously the whole related record was included whatever the person's permissions.
+  `User` foreign keys are unchanged.
+- New `crudkit.backends.ObjectPermissionBackend`: opt in through `AUTHENTICATION_BACKENDS` (after
+  `ModelBackend`) and `user.has_perm("<app>.<action>_<model>", obj)` answers for a CrudKit record
+  from the same model permissions, owner access and row rules the app applies
+  (`crudkit.authorization.has_object_permission`). Without an object, or for a permission that
+  doesn't name the record's model, it says no and `ModelBackend` answers as before.
+
 ## 0.11.1 (2026-11-28)
 
 - Fix the active workspace's icon jumping in the rail: its label stays in place and only the

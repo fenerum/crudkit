@@ -79,6 +79,12 @@ Feature: Who may read and write each kind of record
     Then it succeeds
     And "Acme" is deleted
 
+  Scenario: A linked record of a type the person may not view shows only as its ID
+    Given Bob can view tickets
+    And a ticket "Printer" with customer "Acme"
+    When Bob looks at "Printer"
+    Then the customer is shown only as the ID of "Acme"
+
   Scenario: Superusers may do everything without being given permissions
     Given Alice is a superuser
     When Alice changes the status of "Acme" to "churned"

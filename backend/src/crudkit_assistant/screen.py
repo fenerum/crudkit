@@ -7,6 +7,7 @@ it reaches the model, so a forged screen can't reveal anything.
 from dataclasses import dataclass, field
 
 from crudkit.authorization import get_authorized_instance
+from crudkit.field_access import for_ai, hidden_fields
 from crudkit.models import ck_id_regex, parse_ck_id
 from crudkit.utils import get_model_types
 from crudkit_api import records
@@ -143,12 +144,16 @@ def _describe_form(user, form: FormScreen) -> str:
         what = f"editing {model._meta.verbose_name} {form.record_id}" + (f" ({record})" if record else "")
     else:
         what = f"new {model._meta.verbose_name} ({form.type_id})"
-    filled = {name: value for name, value in form.values.items() if value not in (None, "")}
+    hidden = hidden_fields(user, model)
+    filled = {name: value for name, value in form.values.items() if value not in (None, "") and name not in hidden}
     return f"Open form: {what}, not saved yet. Current values: {filled or 'none'}."
 
 
+@for_ai()
 def describe_screen(user, screen: Screen) -> str:
-    """The `[Screen]` block prepended to each user turn."""
+    """The `[Screen]` block prepended to each user turn. Typed form values and
+    list filters on fields the person may not see, or that no AI may get, are
+    left out."""
     lines = []
     model = screen_model(screen)
     record = load_screen_record(user, screen)
@@ -164,8 +169,9 @@ def describe_screen(user, screen: Screen) -> str:
                 pass
         if screen.q:
             parts.append(f"search {screen.q!r}")
-        if screen.filters:
-            parts.append(f"filters {screen.filters}")
+        hidden = hidden_fields(user, model)
+        if filters := {key: value for key, value in screen.filters.items() if key.split("__")[0] not in hidden}:
+            parts.append(f"filters {filters}")
         if screen.page > 1:
             parts.append(f"page {screen.page}")
         lines.append(", ".join(parts) + ".")

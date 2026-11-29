@@ -12,8 +12,8 @@ Phrases this area adds:
 - Server set-up: `Given the server lets MCP clients write directly`, `Given MCP clients may make 2 writes per
   minute`, `Given the MCP write limit is "10/fortnight"`, `Given there is no MCP write limit`, `Given the server's
   cache is local to each process` / `... stores nothing`, `Given the assistant app is not installed`, `Given the MCP
-  server is called "acme-crm"`, `Given customers are hidden from MCP clients`, `Given MCP clients may only use
-  customers`, `Given the project adds the MCP tool "crm_status"` (also `replaces the MCP tool "list_records"` and
+  server is called "acme-crm"`, `Given customers are hidden from MCP clients`, `Given no AI may get the email of
+  customers` (also kept from the assistant and agents), `Given MCP clients may only use customers`, `Given the project adds the MCP tool "crm_status"` (also `replaces the MCP tool "list_records"` and
   `adds the MCP write tool "sync_now"`)
 - `Given running "Mark churned" needs approval` (approval fields: `changes to the status of customers need a
   person's approval`, in steps/agents.py)
@@ -455,6 +455,13 @@ def server_called(settings, server):
 @given(phrase("{model:Model} are hidden from MCP clients"))
 def hidden_from_mcp(monkeypatch, model):
     monkeypatch.setattr(model.CrudKitSettings, "mcp_exclude", True, raising=False)
+
+
+@given(phrase("no AI may get the {field:Words} of {model:Model}"))
+def kept_from_ai(monkeypatch, field, model):
+    """The field is never given to MCP clients, the assistant or agents (`mcp_exclude_fields`)."""
+    excluded = [*getattr(model.CrudKitSettings, "mcp_exclude_fields", []), field.replace(" ", "_")]
+    monkeypatch.setattr(model.CrudKitSettings, "mcp_exclude_fields", excluded, raising=False)
 
 
 @given(phrase("MCP clients may only use {model:Model}"))

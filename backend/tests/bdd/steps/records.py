@@ -25,7 +25,7 @@ Opening (`When Alice looks at "Acme"` is in steps/history.py)
 - `When Alice opens the ID of "Billing" as a customer`
 - `Then the record shown is "Acme"`
 - `Then "Acme" is shown with the ID "CUS" followed by its number`
-- `Then the topic is shown with the ID of "Billing"`
+- `Then the topic is shown with the ID of "Billing"` / `Then the customer is shown only as the ID of "Acme"`
 - `Then the topic is shown as "Billing"`
 - `Then the people on the record are shown without their passwords`
 - `Then the record does not include the watchers`
@@ -248,6 +248,13 @@ def linked_id(world, field, label):
     value = world.response.data[field_name(field)]
     shown = value["id"] if isinstance(value, dict) else value
     assert shown == world.ck_id(label), shown
+
+
+@then(phrase('the {field:Words} is shown only as the ID of "{label:Q}"'))
+def linked_id_only(world, field, label):
+    """A linked record the person may not view: its ID and nothing else."""
+    value = world.response.data[field_name(field)]
+    assert value == {"id": world.ck_id(label)}, value
 
 
 @then(phrase('the {field:Words} is shown as "{label:Q}"'))

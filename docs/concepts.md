@@ -53,6 +53,9 @@ class Book(BaseCrudKitModel):
   on screen.
 - `mcp_exclude` — set to `True` to leave the model out of the MCP server's
   generated tools (`crudkit_mcp`).
+- `mcp_exclude_fields` — fields never given to MCP clients, the in-app
+  assistant or agents, whatever the person may see, e.g. `["cpr_number"]` (see
+  [Fields no AI may get](#fields-no-ai-may-get)).
 - `approval_fields` — fields MCP clients and agents may only propose changes
   to (see [Approvals](#approvals)).
 - `default_inlines` — related lists the detail page shows when no `Layout`
@@ -299,6 +302,12 @@ also applies its `badge_filters` (this is how the badge count is fetched). Views
 themselves CrudKit models, so they are managed through the same generic API
 (`/api/v1/VIW/`) — the SPA's "save this view" feature is just a POST.
 
+A person sees the shared views and their own, but only of record types they
+may view (the `View` row rule for `view`). The others are left out of the
+menu, the command palette, `_view=`, MCP `describe_types` and `list_records`,
+and the assistant's `[Screen]` block; opening one is "not found". Changing and
+deleting stay with the person who saved the view.
+
 ## Workspaces
 
 A `Workspace` (TYPE_ID `WSP`) is a named, switchable bundle of saved views —
@@ -307,6 +316,9 @@ list of View CK-IDs (`["VIW3", "VIW1"]`); the list order is the tab order, and
 the same view may appear in any number of workspaces. Workspaces can be
 `public` or private to their creator, and are themselves CrudKit models
 managed through the generic API (`/api/v1/WSP/`) and the generic SPA forms.
+Someone else's workspace that holds views, none of which the person may see,
+is left out of their rail; their own workspaces and empty ones always show, so
+they can fix them. A workspace's tabs are the views of it the person may see.
 
 Workspaces only shape the sidebar: each one is an item in the icon rail on the
 far left (its `icon`, or its initials when it has none, with its name under
@@ -350,6 +362,46 @@ id), which waits for Confirm like any other proposal. Agents aren't asked to,
 and all of an `AIC`'s fields are `approval_fields`, so MCP clients and agents
 can only propose edits.
 
+## Permissions
+
+CrudKit uses Django's permissions as they are. Every record type has the four
+model permissions (`view`, `add`, `change`, `delete`), checked through
+`user.has_perm` as Django's `ModelBackend` answers it; `owner_access` lets
+people view and change the rows they created without them.
+
+Django's `user.has_perm(perm, obj)` also takes a record, but `ModelBackend`
+answers nothing for one, and nothing in Django filters a list by it: DRF and
+the admin do that in `get_queryset`. CrudKit's `get_queryset` is
+`CrudKitSettings.get_authorized_queryset(user, queryset, action)`, the model's
+row rules, which every reader and writer (REST, MCP, the assistant, agents,
+change streams) applies through `crudkit.authorization`. Change log entries,
+notes, external ids and work logs follow the record they are about (see
+[History and undo](#history-and-undo)).
+
+A record that links to another (a foreign key) shows the linked record in full
+only to people who may view it, by its model permission and row rules; anyone
+else gets just `{"id": "<CK-ID>"}`, and the SPA shows that ID without a link.
+People (`User` foreign keys such as `owner` or `created_by`) aren't CrudKit
+records and are shown as before.
+
+To have `user.has_perm("<app>.<action>_<model>", obj)` answer from the same
+rules (in templates, the admin or a project's own views), add the object
+permission backend after `ModelBackend`:
+
+```python
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "crudkit.backends.ObjectPermissionBackend",
+]
+```
+
+It answers through `crudkit.authorization.has_object_permission`, so the model
+permission, owner access and the row rules all count, and superusers and
+inactive users behave as elsewhere in Django. It only answers for a CrudKit
+record and a permission naming that record's own model; for anything else
+(no object, another model's permission, a field permission) it says no and
+leaves the answer to `ModelBackend`.
+
 ## Restricted fields
 
 Model permissions decide who may see and change a record type. Field
@@ -392,9 +444,11 @@ hidden or read-only the same way everywhere:
   parameter that filters by one is refused, and sorting by one is ignored. A
   saved view's own filters still apply, since whoever shares a view decides
   what it lists.
-- **History and undo.** The History tab and change logs leave hidden fields
-  out. Undoing a change needs permission to change every field it touched.
-- **Bulk edits, imports, MCP and the assistant.** The same rules apply. MCP
+- **History and undo.** The History tab and the change log list and detail
+  leave hidden fields out of each entry's `field_changes`. Undoing a change needs permission to change every field it touched.
+- **Bulk edits, imports, MCP and the assistant.** The same rules apply (for
+  fields no AI may get whoever the person is, see
+  [Fields no AI may get](#fields-no-ai-may-get)). MCP
   `describe_types` lists only the fields the person may write, and
   `get_record` and `list_records` leave hidden fields out. The assistant's
   record descriptions and summaries leave them out too, unless a model writes
@@ -404,6 +458,50 @@ hidden or read-only the same way everywhere:
 
 The SPA drops hidden columns from shared views and layouts. A board or chart
 that groups or plots by a hidden field opens as a plain list.
+
+## Fields no AI may get
+
+Some data may be seen by the right people in the app but must never reach a
+language model: a national ID number HR may look up, say. A model lists such
+fields in `CrudKitSettings.mcp_exclude_fields`:
+
+```python
+class Employee(BaseCrudKitModel):
+    class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
+        restricted_fields = {"cpr_number": Restrict.view}  # HR only, in the app
+        mcp_exclude_fields = ["cpr_number"]  # and never to an AI, HR included
+```
+
+They are hidden from MCP clients, the in-app assistant and agents for
+everyone, superusers included, and stay visible in the app to whoever may see
+them. This is the field-level counterpart of `mcp_exclude`, which leaves a whole
+model out of MCP (and only MCP); here the model stays available and only the
+fields are kept back.
+
+It works through the same `crudkit.field_access` checks as restricted fields,
+so every reader and writer treats the fields as hidden:
+
+- **MCP.** `describe_types` doesn't list them (fields, filters, columns,
+  totals); `get_record`, `list_records`, `search` and `aggregate_records`
+  leave them out, including the change log `field_changes` of `get_record`.
+  Filtering, sorting or grouping by them is refused, and so are writes,
+  proposals and undoing a change set that touched them.
+- **The assistant and agents.** `get_object`, `describe_object`,
+  `get_changelog`, `get_feed`, `get_related`, `get_record` and the other record
+  tools leave them out; `propose_*` and `fill_form` can't set them. The
+  `[Screen]` block drops values typed into them and list filters on them (and,
+  for the person, the restricted fields they may not see). A confirmed
+  proposal can't write them either.
+- **`default_ai_context()`** always leaves them out, so AI fields don't send
+  them to the model either. A model that writes its own `get_ai_context()`
+  decides what it puts in that text.
+
+The switch is `crudkit.field_access.for_ai()`, a context manager (and
+decorator) like Django's `translation.override`: the MCP server, `run_turn`
+(chat and agents, including a project's own `assistant_tools`), the
+assistant's tools, the `[Screen]` block and proposal execution run inside it.
+Project code that hands records to an LLM some other way can use it too.
+System check `crudkit.E006` reports a name that isn't a field of the model.
 
 ## History and undo
 
@@ -440,6 +538,26 @@ tab, MCP `get_record`'s `changelog`, the assistant's `get_changelog`) needs the
 `view_changelog` permission as well as seeing the record: it shows old values
 and who changed what. Syncs through `update_or_create_external` log only
 when something changed.
+
+The lists of change log entries, notes, external ids and work logs
+(`GET /api/v1/CHG/`, `FEI`, `EXT` and `WLG`, which the Inbox reads too) follow
+the record each entry is about; for a note, the record whose feed it is. The
+rule is those models' own `CrudKitSettings.get_authorized_queryset`, built on
+`crudkit.authorization.about_viewable_records`:
+
+- a type the person may not view: none of its entries;
+- a type without row rules: all of them;
+- a type with row rules (or that the person only sees through `owner_access`):
+  those whose record is in that type's authorized queryset.
+
+It is one filter in the query, so pagination and counts stay right. An entry
+about no record, or about a record that was removed from the database when its
+type has row rules (there is no row left to apply them to), is for superusers
+only. Entries about a removed record of a type without row rules stay visible
+to whoever may view that type, as the record would be. A change log entry about
+a note follows the note's record. The list and detail of change log entries also
+leave the fields the person may not see out of `field_changes`, as the History
+tab does.
 
 ## Importing from a spreadsheet
 

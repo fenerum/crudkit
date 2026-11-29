@@ -2,6 +2,7 @@ import copy
 import functools
 import mimetypes
 
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models
@@ -10,11 +11,13 @@ from rest_framework import serializers
 from rest_framework.fields import CharField, FileField
 
 from crudkit import dependencies
-from crudkit.authorization import get_authorized_queryset
-from crudkit.field_access import EDIT, field_access
+from crudkit.authorization import get_authorized_queryset, has_model_permission, has_object_permission, narrows_rows
+from crudkit.field_access import EDIT, field_access, hidden_fields, visible_changes
 from crudkit.fields import DEFAULT_CURRENCY
 from crudkit.fields import MoneyField as CrudKitMoneyField
 from crudkit.models import (
+    BaseCrudKitModel,
+    ChangeLog,
     CrudKitIDField,
     CrudKitPositiveIntegerField,
     field_value,
@@ -300,17 +303,22 @@ _serializer_field_mapping.update(
 )
 
 
+def ck_id_of(record):
+    """`record`'s CK-ID, or its pk when its model has no TYPE_ID."""
+    type_id = getattr(record, "TYPE_ID", None)
+    if type_id is None:
+        return record.pk
+    # A record of an extending type shares its parent's pk, which carries the parent's letters.
+    pk = record.pk
+    return get_ck_id(type_id, parse_ck_id(pk)[1] if isinstance(pk, str) else pk)
+
+
 class GenericRelationField(serializers.Field):
     """A generic relation written as a CK-ID. Only records the requesting user
     may view can be linked, so the field can't reach (or probe for) others."""
 
     def to_representation(self, value):
-        type_id = getattr(value, "TYPE_ID", None)
-        if type_id is None:
-            return value.pk
-        # A record of an extending type shares its parent's pk, which carries the parent's letters.
-        pk = value.pk
-        return get_ck_id(type_id, parse_ck_id(pk)[1] if isinstance(pk, str) else pk)
+        return ck_id_of(value)
 
     def to_internal_value(self, data):
         return record_from_ck_id(data, self.context)
@@ -514,12 +522,31 @@ def _nested_relation_field(related_model, nested_depth):
 
     class RelatedField(serializers.Field):
         def to_representation(self, value):
+            # A record the person may not view is only its ID, so a link can't
+            # reveal it (its permission and row rules decide, as when opening it).
+            if not self._may_view(value):
+                return {"id": ck_id_of(value)}
             # Reuse one nested serializer per field; building its fields per value is expensive.
             # .instance must be set since MoneyField/CrudKitIDField serializers read parent.instance.
             if not hasattr(self, "_nested"):
                 self._nested = NestedSerializer(context=self.context)
             self._nested.instance = value
             return self._nested.to_representation(value)
+
+        def _may_view(self, value) -> bool:
+            user = context_user(self.context)
+            if user is None or not isinstance(value, BaseCrudKitModel):
+                return True
+            model = type(value)
+            if not has_model_permission(user, model, "view"):
+                return False
+            if not narrows_rows(user, model):
+                return True
+            # One query per related record, and only for types with row rules.
+            seen = self.__dict__.setdefault("_viewable", {})
+            if value.pk not in seen:
+                seen[value.pk] = has_object_permission(user, value)
+            return seen[value.pk]
 
         def to_internal_value(self, data):
             if data in (None, ""):
@@ -529,9 +556,23 @@ def _nested_relation_field(related_model, nested_depth):
     return RelatedField
 
 
+class ChangeLogSerializer(GenericSerializer):
+    """Leaves the fields the person may not see on the changed record out of
+    `field_changes`, as the per-record `history/` action does."""
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        content_type_id = instance.related_content_type_id
+        if data.get("field_changes") and content_type_id:
+            model = ContentType.objects.get_for_id(content_type_id).model_class()
+            hidden = hidden_fields(context_user(self.context), model) if model else set()
+            data["field_changes"] = visible_changes(data["field_changes"], hidden)
+        return data
+
+
 def get_serializer(mdl, depth=1, fields="__all__"):
     return type(
         "%sSerializer" % mdl.__name__,
-        (GenericSerializer,),
+        (ChangeLogSerializer if mdl is ChangeLog else GenericSerializer,),
         {"Meta": type("Meta", (object,), {"model": mdl, "fields": fields, "depth": depth})},
     )

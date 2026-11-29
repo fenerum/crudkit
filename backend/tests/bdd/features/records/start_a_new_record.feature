@@ -7,6 +7,7 @@ Feature: Start a new record
 
   Background:
     Given Alice can view and add customers
+    And Alice can view topics
     And a topic "Billing"
 
   Scenario: A new form is prefilled with the values passed along

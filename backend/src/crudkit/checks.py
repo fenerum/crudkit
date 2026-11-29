@@ -5,7 +5,7 @@ from django.apps import apps
 from django.core.checks import Error, Tags, register
 
 from crudkit import dependencies
-from crudkit.field_access import Restrict, declared
+from crudkit.field_access import Restrict, ai_excluded_fields, declared
 from crudkit.models import BaseCrudKitModel, FeedEntry, attachment_fields, get_feed_entry
 from crudkit.utils import get_model_types
 
@@ -77,11 +77,15 @@ def _feed_entry_problems(model, entry, types) -> list[str]:
     return problems
 
 
+def _field_names(model) -> set[str]:
+    return {field.name for field in model._meta.concrete_fields if not field.primary_key}
+
+
 @register(Tags.models)
 def check_restricted_fields(app_configs, **kwargs):
     errors = []
     for model in get_model_types().values():
-        names = {field.name for field in model._meta.concrete_fields if not field.primary_key}
+        names = _field_names(model)
         for field, level in declared(model).items():
             if field not in names:
                 problem = f"names {field!r}, which is not a field of the model"
@@ -93,6 +97,19 @@ def check_restricted_fields(app_configs, **kwargs):
                 Error(f"{model._meta.label}.CrudKitSettings.restricted_fields {problem}.", obj=model, id="crudkit.E005")
             )
     return errors
+
+
+@register(Tags.models)
+def check_mcp_exclude_fields(app_configs, **kwargs):
+    return [
+        Error(
+            f"{model._meta.label}.CrudKitSettings.mcp_exclude_fields names {field!r}, which is not a field of the model.",
+            obj=model,
+            id="crudkit.E006",
+        )
+        for model in get_model_types().values()
+        for field in sorted(ai_excluded_fields(model) - _field_names(model))
+    ]
 
 
 @register(Tags.models)

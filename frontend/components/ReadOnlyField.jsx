@@ -61,7 +61,8 @@ export default function ReadOnlyField({ value, metadata, link = true, expandable
         ) : value && metadata.type === "DateField" ? (
             <span>{moment(value).tz("Europe/Copenhagen").format("ll")}</span>
         ) : value && (metadata.type === "ForeignKey" || metadata.type === "OneToOneField" || metadata.type === "AIForeignKeyField") ? (
-            link && valid_url(value.id) ? (
+            // A record the person may not view comes as only its ID: shown, not linked.
+            !value.label ? <span>{value.id}</span> : link && valid_url(value.id) ? (
                 <span className="flex flex-row items-center gap-1">
                     {value.object_images && value.object_images.length > 0 && (
                         <img src={value.object_images[0]} width={50} height={50} className="h-5 w-5 rounded-full" alt="" />

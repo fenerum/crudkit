@@ -3,11 +3,15 @@ Feature: Workspaces
   A workspace gathers saved views as tabs, in the order they were put in, so
   a team gets one place for its daily lists. Like views, workspaces are shared
   unless made private, and only the person who made one may change it.
+  Someone else's workspace whose views a person may not see is left out of
+  that person's menu.
 
   Background:
     Given Alice can view, add, change and delete workspaces
     And Alice can view views
+    And Alice can view customers
     And Bob can view, change and delete workspaces
+    And Bob can view customers
     And Alice saved a view "Churned" of customers
     And Alice saved a view "Active" of customers
 
@@ -39,6 +43,17 @@ Feature: Workspaces
     And Bob saved a private workspace "Bob's desk"
     When Bob lists the workspaces
     Then the workspaces listed are "Bob's desk" and "Sales"
+
+  Scenario: Someone else's workspace holding only views the person may not see is left out
+    Given Carol can view workspaces
+    And Carol can view tickets
+    And Alice has a saved view "Open tickets" listing tickets
+    And Alice saved a workspace "Sales" with the view "Churned"
+    And Alice saved a workspace "Support" with the views "Open tickets" and "Churned"
+    And Alice saved a workspace "Later" without any views
+    And Carol saved a workspace "Carol's sales" with the view "Churned"
+    When Carol lists the workspaces
+    Then the workspaces listed are "Carol's sales", "Later" and "Support"
 
   Scenario: Someone else's shared workspace cannot be changed
     Given Alice saved a workspace "Sales" with the view "Churned"

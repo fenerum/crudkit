@@ -15,7 +15,7 @@ Phrases this area adds:
 - `Given the assistant has proposed changing the status of "Acme" to "churned"` (filed as "the proposal")
 - `Given the assistant is making a dry run`
 - `Given Alice may read the change history` / `Given there are 51 topics to choose from`
-- `Then the assistant is told "..."` / `Then the assistant is refused with "..."`
+- `Then the assistant is told "..."` / `... is not told "..."` / `Then the assistant is refused with "..."`
 - `Then the assistant gets the records "Acme, Beta"` / `Then the assistant gets no records`
 - `Then the assistant learns that status is currently "active"` / `... that status can be "active, churned"`
 - `Then the assistant learns that topic can point at "Billing"` / `... there are too many topics to list for topic`
@@ -230,6 +230,12 @@ def is_told(world, text):
     result = _result(world)
     assert _error(result) is None, result
     assert text in readable(world, str(result)), readable(world, str(result))
+
+
+@then(phrase('the assistant is not told "{text:Q}"'))
+def is_not_told(world, text):
+    result = readable(world, str(_result(world)))
+    assert text not in result, result
 
 
 @then(phrase('the assistant is refused with "{text:Q}"'))

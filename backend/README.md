@@ -238,6 +238,14 @@ the SPA itself
 run the Vite dev server from [../frontend](../frontend/) against any CrudKit
 backend; `npm run build` there regenerates the bundled assets.
 
+## Coding agents
+
+`python manage.py crudkit_skill` writes the installed version's skill for
+coding agents to `.claude/skills/crudkit/SKILL.md` (`--dir` picks another
+skills folder). It teaches an agent CrudKit's conventions: what is generated,
+how to add a record type, actions, field classes and the usual mistakes. Run
+it again after upgrading.
+
 ## Running the tests
 
 ```

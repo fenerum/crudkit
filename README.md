@@ -163,6 +163,21 @@ uv run manage.py runserver                    # http://localhost:8000, admin / a
 Set `DEMO_AI_MODEL` (for example `anthropic:claude-sonnet-5`, or a local OpenAI-compatible
 server) to try the assistant. See [examples/demo/README.md](examples/demo/README.md).
 
+### Coding agents
+
+CrudKit comes with a skill that teaches coding agents (Claude Code, Codex, Cursor, …) its
+conventions: what it generates for you, how to add a record type, actions and fields, and the
+mistakes to avoid. Write the copy that matches your installed version into your project:
+
+```bash
+python manage.py crudkit_skill                       # .claude/skills/crudkit/SKILL.md
+python manage.py crudkit_skill --dir .agents/skills  # another agent's skills folder
+```
+
+Run it again after upgrading CrudKit. Or install it from this repository in Claude Code with
+`/plugin install crudkit --marketplace fenerum/crudkit`, or for other agents with
+`npx skills add fenerum/crudkit`. Those track `main`, which may be ahead of the version you run.
+
 ## How it works
 
 CrudKit is a set of Django apps:

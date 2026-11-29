@@ -24,18 +24,14 @@ Amounts on a record (the record's currency field decides the currency)
 - `Then the balance of "Acme" in the list reads "1000.00" EUR, which is "7462.69" DKK`
 
 Management commands
-- `When an operator runs "set_exchange_rate EUR 0.13425 --from-date 2024-01-01"`
-- `Then the command reports "Created exchange rate"` / `Then the command fails with "Invalid from-date format"`
+- (running a command and its outcome: see common.py)
 - `Then there is an EUR rate of "0.13425" from today with no end, set by the system`
   (or `from "2024-01-01" to "2024-12-31"`)
 """
 
 import datetime
-import shlex
 from decimal import Decimal
-from io import StringIO
 
-from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from pytest_bdd import given, parsers, then, when
@@ -273,32 +269,6 @@ def listed_balance_reads(world, label, amount, currency, default_amount, default
     assert world.response.status_code == 200, world.response.content
     rows = {row["label"]: row["balance"] for row in world.response.data["results"]}
     assert rows[label] == _money(amount, currency, default_amount, default_currency), rows[label]
-
-
-# Management commands
-
-
-@given(phrase('an operator ran "{command:Q}"'))
-@when(phrase('an operator runs "{command:Q}"'))
-def run_a_command(world, command):
-    world.output = StringIO()
-    world.error = None
-    try:
-        call_command(*shlex.split(command), stdout=world.output)
-    except CommandError as error:
-        world.error = error
-
-
-@then(phrase('the command reports "{text:Q}"'))
-def command_reports(world, text):
-    assert world.error is None, world.error
-    assert text in world.output.getvalue(), world.output.getvalue()
-
-
-@then(phrase('the command fails with "{text:Q}"'))
-def command_fails(world, text):
-    assert world.error is not None, world.output.getvalue()
-    assert text in str(world.error), str(world.error)
 
 
 def _assert_rate(currency, rate, start, end):

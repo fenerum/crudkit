@@ -1,0 +1,12 @@
+{
+  "name": "crudkit",
+  "description": "Skills for building Django apps on CrudKit",
+  "owner": { "name": "CrudKit", "url": "https://github.com/fenerum/crudkit" },
+  "plugins": [
+    {
+      "name": "crudkit",
+      "source": "./backend/src/crudkit/skills/crudkit",
+      "description": "Teaches coding agents CrudKit's conventions: what it generates, adding record types, actions, fields and common mistakes"
+    }
+  ]
+}

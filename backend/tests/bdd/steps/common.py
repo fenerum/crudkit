@@ -1,6 +1,15 @@
 """Steps every area uses: who the people are, which records exist, writing
-through the app, and how an attempt turned out."""
+through the app, and how an attempt turned out.
 
+Management commands
+- `When an operator runs "set_exchange_rate EUR 0.13425 --from-date 2024-01-01"`
+- `Then the command reports "Created exchange rate"` / `Then the command fails with "Invalid from-date format"`
+"""
+
+import shlex
+from io import StringIO
+
+from django.core.management import CommandError, call_command
 from pytest_bdd import given, parsers, then, when
 
 from tests.bdd.world import phrase
@@ -144,3 +153,29 @@ def it_is_rejected_with(world, message):
 @then("it conflicts")
 def it_conflicts(world):
     assert _status(world) == 409, (_status(world), world.response.content)
+
+
+# Management commands
+
+
+@given(phrase('an operator ran "{command:Q}"'))
+@when(phrase('an operator runs "{command:Q}"'))
+def run_a_command(world, command):
+    world.output = StringIO()
+    world.error = None
+    try:
+        call_command(*shlex.split(command), stdout=world.output)
+    except CommandError as error:
+        world.error = error
+
+
+@then(phrase('the command reports "{text:Q}"'))
+def command_reports(world, text):
+    assert world.error is None, world.error
+    assert text in world.output.getvalue(), world.output.getvalue()
+
+
+@then(phrase('the command fails with "{text:Q}"'))
+def command_fails(world, text):
+    assert world.error is not None, world.output.getvalue()
+    assert text in str(world.error), str(world.error)

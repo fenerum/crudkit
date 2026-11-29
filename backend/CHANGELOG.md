@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New `crudkit_skill` management command: writes a skill for coding agents (Claude Code and
+  others) into the project, `.claude/skills/crudkit/SKILL.md` by default, `--dir` for another
+  folder. It covers what CrudKit generates, adding a record type, `CrudKitSettings`, actions,
+  field classes, setup and the usual mistakes, and matches the installed version. The same
+  skill installs as a Claude Code plugin from this repository's marketplace, or with
+  `npx skills add`.
 - Change log entries, notes, external ids and work logs (`CHG`, `FEI`, `EXT`, `WLG`, and so the
   Inbox) are only listed for records the person may view: none for a type they may not view,
   all for a type without row rules, and for a type with row rules those about records in its

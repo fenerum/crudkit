@@ -64,6 +64,11 @@ behaviour updates the spec in the same PR:
   the wheel, and publishes to PyPI as `crudkit` via Trusted Publishing.
   Before tagging: bump `version` in `backend/pyproject.toml` and stamp the
   `backend/CHANGELOG.md` entry.
+- `backend/src/crudkit/skills/crudkit/SKILL.md` is the skill projects built
+  on CrudKit give their coding agents (`manage.py crudkit_skill`, and the
+  plugin in `.claude-plugin/marketplace.json`). Update it in the same PR when
+  something it describes changes: models, `CrudKitSettings`, actions, field
+  classes, setup.
 
 ## Invariants — never break these
 

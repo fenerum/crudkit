@@ -1,13 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-11-30)
 
 - New `crudkit_skill` management command: writes a skill for coding agents (Claude Code and
   others) into the project, `.claude/skills/crudkit/SKILL.md` by default, `--dir` for another
   folder. It covers what CrudKit generates, adding a record type, `CrudKitSettings`, actions,
   field classes, setup and the usual mistakes, and matches the installed version. The same
   skill installs as a Claude Code plugin from this repository's marketplace, or with
-  `npx skills add`.
+  `npx skills add`. (#100)
 - Change log entries, notes, external ids and work logs (`CHG`, `FEI`, `EXT`, `WLG`, and so the
   Inbox) are only listed for records the person may view: none for a type they may not view,
   all for a type without row rules, and for a type with row rules those about records in its
@@ -16,7 +16,7 @@
   change log list and detail also leave the fields a person may not see out of `field_changes`.
   Previously anyone with `view_changelog` could read every entry, old values included.
   Behaviour change: these lists return fewer rows for people with row rules or without view
-  permission on some types.
+  permission on some types. (#99)
 - New `CrudKitSettings.mcp_exclude_fields`: fields never given to MCP clients, the in-app
   assistant or agents, whatever the person may see (superusers too), while the app still shows
   them to whoever may see them. MCP reads, search, aggregates and `get_record`'s change log
@@ -27,20 +27,20 @@
   system check `crudkit.E006` for unknown names. The `[Screen]` block now also drops typed form
   values and list filters on restricted fields the person may not see, and an undo proposal
   that would write a field the person may not change is refused when it is made, not only when
-  it is confirmed.
+  it is confirmed. (#99)
 - Saved views on record types a person may not view are left out for them (menu, command
   palette, `_view=`, MCP and the assistant), and so are others' workspaces whose views are all
-  left out. Opening such a view is now "not found" rather than a permission error.
+  left out. Opening such a view is now "not found" rather than a permission error. (#99)
 - A linked record (a forward foreign key, serialized nested in the REST API, MCP `get_record` and
   the assistant) is only shown in full to people who may view it, by its model permission and
   row rules; anyone else gets `{"id": "<CK-ID>"}`, which the SPA shows as the bare ID without a
   link. Previously the whole related record was included whatever the person's permissions.
-  `User` foreign keys are unchanged.
+  `User` foreign keys are unchanged. (#99)
 - New `crudkit.backends.ObjectPermissionBackend`: opt in through `AUTHENTICATION_BACKENDS` (after
   `ModelBackend`) and `user.has_perm("<app>.<action>_<model>", obj)` answers for a CrudKit record
   from the same model permissions, owner access and row rules the app applies
   (`crudkit.authorization.has_object_permission`). Without an object, or for a permission that
-  doesn't name the record's model, it says no and `ModelBackend` answers as before.
+  doesn't name the record's model, it says no and `ModelBackend` answers as before. (#99)
 
 ## 0.11.1 (2026-11-28)
 

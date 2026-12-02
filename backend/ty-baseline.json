@@ -89,12 +89,6 @@
         "lineCount": 1
       },
       {
-        "rule": "invalid-argument-type",
-        "startColumn": 46,
-        "endColumn": 73,
-        "lineCount": 1
-      },
-      {
         "rule": "missing-attribute",
         "startColumn": 15,
         "endColumn": 42,

@@ -24,6 +24,7 @@ uv sync --all-extras
 uv run manage.py test crudkit crudkit_api crudkit_assistant crudkit_frontend crudkit_mcp tests
 uv run pytest                    # the BDD behaviour spec, see tests/bdd/README.md
 uv run ruff check src tests
+uv run ty check                   # type check; new diagnostics fail, old ones are in ty-baseline.json
 ```
 
 The behaviour spec (`backend/tests/bdd/` and `examples/demo/bdd/`) is the

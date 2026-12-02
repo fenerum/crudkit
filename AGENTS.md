@@ -23,6 +23,7 @@ contract. [CONTRIBUTING.md](CONTRIBUTING.md) has the full workflow details.
 uv sync --all-extras
 uv run manage.py test crudkit crudkit_api crudkit_assistant crudkit_frontend crudkit_mcp tests
 uv run ruff check src tests
+uv run ty check                   # type check; new diagnostics fail, old ones are in ty-baseline.json
 uv run manage.py makemigrations --check --dry-run   # must stay clean
 uv run pytest                     # BDD spec (tests/bdd) + its coverage guard
 

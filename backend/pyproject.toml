@@ -67,6 +67,7 @@ dev = [
     "pytest-bdd>=9.0.0",
     "pytest-django>=4.14.0",
     "ruff>=0.7.0",
+    "ty==1.0.0",  # pinned: new ty releases can add diagnostics outside ty-baseline.json
 ]
 
 [tool.ruff]
@@ -75,6 +76,14 @@ extend-exclude = ["migrations"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I", "B"]
+
+[tool.ty]
+# Existing diagnostics are recorded in ty-baseline.json so CI fails only on new
+# ones. Fix entries over time and shrink it with `uv run ty check --update-baseline`.
+baseline = "ty-baseline.json"
+
+[tool.ty.src]
+include = ["src", "tests", "manage.py"]
 
 [tool.pytest.ini_options]
 # `uv run pytest` runs the BDD behaviour suite; the unittest suite still runs

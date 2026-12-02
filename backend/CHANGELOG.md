@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Records can be read and upserted by the ID an outside system gives them:
+  `GET`, `PUT` and `PATCH /api/v1/<TYPE_ID>/external/<system>/<id>/`. A write updates the record
+  linked to that ID (200), or creates one from the body and links it (201, with `Location`), so
+  an integration needs no lookup first and makes no duplicates. `PUT` needs every required field;
+  `PATCH` needs only the fields it changes on an existing record, and every required field to
+  create one. Updating needs `change` on the type and the record, creating needs `add`; a record
+  the person may not see is not found, never duplicated. Field access, dependent fields and
+  `clean()` apply as for any create or update. Sending what is stored already writes and logs
+  nothing. An ID linked to a deleted record is moved to the new one. Two requests racing to
+  create the same ID: the second gets 409.
+
 ## 0.12.0 (2026-11-30)
 
 - New `crudkit_skill` management command: writes a skill for coding agents (Claude Code and

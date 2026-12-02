@@ -167,6 +167,30 @@ action's own `progress()` calls are ignored inside it, while `hand_off()`
 still gives the action a task of its own. The list's selection bar in the SPA
 uses this endpoint for Edit field, Run action and Delete.
 
+### Records by their ID in another system
+
+An integration can address a record by the ID another system gives it,
+instead of its CK-ID: `/api/v1/<TYPE_ID>/external/<system>/<id>/`, the same
+link `update_or_create_external` keeps (`ExternalObject`).
+
+- `GET` reads the linked record; 404 when the ID is not linked.
+- `PUT` and `PATCH` upsert. When the ID is linked to a record, that record is
+  updated and the answer is 200. Otherwise a record is created from the body,
+  linked to the ID, and the answer is 201 with a `Location` header. `PUT` needs
+  every required field either way. `PATCH` needs only the fields it changes on
+  an existing record, but every required field to create one.
+
+The body and the answer are those of the record's own create and update, and
+the same serializer runs: restricted fields, dependent fields and `clean()`
+apply. Updating needs the `change` permission on the type and, through row
+rules, on the record; creating needs `add`. A linked record the person may not
+see is not found (never duplicated). Sending values equal to the stored ones
+writes and logs nothing, so a sync can repeat itself safely. When the linked
+record was deleted (an undo of the create, say), a write creates a new record
+and moves the link to it. Two requests creating the same ID at once: the
+second gets 409 and can retry, which then updates. Neither part of the path
+may contain a slash, and each is at most 128 characters.
+
 The SPA is built entirely on this endpoint — every list, detail view, and form
 is rendered from metadata at runtime. That is what makes the frontend generic:
 it ships in the wheel yet works for any project's models.

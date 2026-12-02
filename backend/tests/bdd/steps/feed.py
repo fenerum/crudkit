@@ -26,6 +26,12 @@ Phrases this area adds:
 - `When the "billing" system imports topic "9" without any fields`
 - `Then looking up customer "42" in the "billing" system finds "Initech"` / `... finds a record` (`And that record was created by the system`) / `... finds nothing`
 - `Then linking "Globex" to "42" in the "billing" system is refused`
+
+Writing through the app by an outside ID (a field/value table follows each write)
+- `When Alice saves the customer known as "42" in the "billing" system with:` (the whole record)
+- `When Alice changes the customer known as "42" in the "billing" system with:` (only the fields sent)
+- `When Alice opens the customer known as "42" in the "billing" system`
+- `Then a new customer "Initech" is created` / `Then "Acme" is updated` (and no record is created)
 """
 
 from dataclasses import replace
@@ -39,6 +45,7 @@ from crudkit.audit import audit
 from crudkit.models import ExternalObject, FeedItem, Snippet, WorkLog
 from crudkit.utils import get_model_types, get_system_user
 from crudkit_api.services import add_to_feed, create_note, get_feed
+from tests.bdd.steps.records import table_payload
 from tests.bdd.world import label_field, phrase, split_list
 
 # Notes and activity
@@ -373,3 +380,51 @@ def lookup_finds_nothing(world, model, system_id, system):
     except model.DoesNotExist:
         return
     raise AssertionError(f"{system} {system_id} was found")
+
+
+# Writing through the app by an outside ID
+
+
+def _external_url(model, system, system_id):
+    return f"/api/v1/{model.TYPE_ID}/external/{system}/{system_id}/"
+
+
+def _write_external(world, method, name, model, system_id, system, datatable):
+    world.external_count = model._base_manager.count()
+    client = world.api(name)
+    payload = table_payload(world, model, datatable)
+    world.remember(name, getattr(client, method)(_external_url(model, system, system_id), payload, format="json"))
+
+
+@when(phrase('{name:Actor} saves the {model:Model} known as "{system_id:Q}" in the "{system:Q}" system with:'))
+def save_external(world, name, model, system_id, system, datatable):
+    _write_external(world, "put", name, model, system_id, system, datatable)
+
+
+@when(phrase('{name:Actor} changes the {model:Model} known as "{system_id:Q}" in the "{system:Q}" system with:'))
+def change_external(world, name, model, system_id, system, datatable):
+    _write_external(world, "patch", name, model, system_id, system, datatable)
+
+
+@when(phrase('{name:Actor} opens the {model:Model} known as "{system_id:Q}" in the "{system:Q}" system'))
+def open_external(world, name, model, system_id, system):
+    world.remember(name, world.api(name).get(_external_url(model, system, system_id)))
+
+
+@then(phrase('a new {model:Model} "{label:Q}" is created'))
+def new_record_created(world, model, label):
+    response = world.response
+    assert response.status_code == 201, (response.status_code, getattr(response, "data", response.content))
+    assert response.data["label"] == label, response.data
+    instance = model._base_manager.get(pk=response.data["id"])
+    world.add(label, instance)
+    assert response.headers["Location"].endswith(world.url(label)), response.headers
+
+
+@then(phrase('"{label:Q}" is updated'))
+def record_updated(world, label):
+    response = world.response
+    assert response.status_code == 200, (response.status_code, getattr(response, "data", response.content))
+    instance = world.record(label)
+    assert response.data["id"] == instance.pk, (response.data["id"], instance.pk)
+    assert type(instance)._base_manager.count() == world.external_count, "a record was created"

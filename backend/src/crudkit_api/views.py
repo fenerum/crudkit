@@ -4,8 +4,9 @@ import re
 
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelation
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist, ValidationError
-from django.db import connection, models, reset_queries, transaction
+from django.db import IntegrityError, connection, models, reset_queries, transaction
 from django.db.models import ProtectedError
 from django.http import HttpResponseRedirect
 from django.utils.safestring import mark_safe
@@ -28,14 +29,16 @@ from crudkit.authorization import (
     get_permission_action,
     has_action_permission,
     has_model_permission,
+    has_object_permission,
 )
-from crudkit.models import BaseCrudKitModel, ChangeLog, ck_id_regex, get_feed_entry
+from crudkit.models import BaseCrudKitModel, ChangeLog, ExternalObject, ck_id_regex, get_feed_entry, parse_ck_id
 from crudkit.utils import get_model_types
 from crudkit_api import imports
 from crudkit_api.metadata import build_model_metadata
 from crudkit_api.permissions import CrudKitModelPermissions
 from crudkit_api.serializers import GenericSerializer, get_serializer, record_from_ck_id
 from crudkit_api.services import (
+    _changes,
     add_to_feed,
     bulk_action,
     bulk_delete,
@@ -61,6 +64,10 @@ ORDERABLE_FIELDS = (models.IntegerField, models.FloatField, models.DecimalField)
 # record is started from (whose feed a feed entry goes on), and the entry it
 # replies to. Models read them in `from_query_params`.
 LINK_PARAMS = ("from_object", "reply_to")
+# `<TYPE>/external/<system>/<id>/`: a record addressed by the ID another system
+# knows it by. Either part may hold anything but a slash.
+EXTERNAL_PATH = r"external/(?P<system_name>[^/]+)/(?P<system_id>[^/]+)"
+EXTERNAL_ID_MAX_LENGTH = 128  # ExternalObject.system_name and system_id
 
 
 class AuditedViewMixin:
@@ -340,6 +347,85 @@ class GenericViewSet(AuditedViewMixin, viewsets.ModelViewSet):
         except ValueError as exc:
             return Response({"errors": [str(exc)]}, status=400)
         return Response(report, status=200 if dry_run or report["saved"] else 400)
+
+    @action(["GET", "PUT", "PATCH"], detail=False, url_path=EXTERNAL_PATH, url_name="external")
+    def external(self, request, system_name: str, system_id: str):
+        """The record another system knows by `system_id` (see ExternalObject).
+
+        GET reads it. PUT and PATCH upsert it: when the ID is linked to a record
+        the person may see, it is updated (200; PUT needs every required field,
+        PATCH only the ones it changes). Otherwise a record is created from the
+        body (201, every required field) and linked to the ID. A link to a
+        deleted record is moved to the new one, as after an undo. The same
+        serializer as create and update applies field access, dependent fields
+        and the model's `clean()`."""
+        model = self.get_queryset().model
+        if max(len(system_name), len(system_id)) > EXTERNAL_ID_MAX_LENGTH:
+            raise DRFValidationError(f"System names and IDs are at most {EXTERNAL_ID_MAX_LENGTH} characters")
+        link = ExternalObject.objects.filter(
+            system_name=system_name,
+            system_id=system_id,
+            related_content_type=ContentType.objects.get_for_model(model),
+        ).first()
+        linked = model._base_manager.filter(pk=link.related_object_id).first() if link else None
+        if linked is not None and getattr(linked, "deleted", False):
+            linked = None
+        # A record the person may not see is not found, as for any other address.
+        if linked is not None and not self.get_queryset().filter(pk=linked.pk).exists():
+            raise NotFound
+        if request.method == "GET":
+            if linked is None:
+                raise NotFound
+            return Response(self.get_serializer(linked).data)
+        if linked is not None:
+            return self._update_external(request, linked)
+        return self._create_external(request, link, system_name, system_id)
+
+    def _update_external(self, request, instance):
+        user = request.user
+        if not (
+            has_model_permission(user, type(instance), "change") and has_object_permission(user, instance, "change")
+        ):
+            raise PermissionDenied
+        serializer = self.get_serializer(instance, data=request.data, partial=request.method == "PATCH")
+        serializer.is_valid(raise_exception=True)
+        # Sending what is stored already writes and logs nothing: a sync may repeat itself.
+        if _changes(instance, serializer.validated_data):
+            with transaction.atomic():
+                before = type(instance)._base_manager.get(pk=instance.pk)
+                serializer.save()
+                ChangeLog.objects.create_from_objects(before, serializer.instance)
+        return Response(serializer.data)
+
+    def _create_external(self, request, link, system_name, system_id):
+        user = request.user
+        model = self.get_queryset().model
+        if not has_model_permission(user, model, "add"):
+            raise PermissionDenied
+        self.feed_parent = self._feed_parent(request)
+        self.initial_instance = model.from_query_params(request.GET, {"created_by": user, "updated_by": user})
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic():
+                self.perform_create(serializer)
+                if link is not None:
+                    link.related_object = serializer.instance
+                    link.updated_by = user
+                    link.save()
+                else:
+                    ExternalObject.objects.create(
+                        system_name=system_name,
+                        system_id=system_id,
+                        related_object=serializer.instance,
+                        created_by=user,
+                        updated_by=user,
+                    )
+        except IntegrityError:
+            # Another request linked the same ID first.
+            return Response({"errors": ["This external ID was just linked to another record. Try again."]}, status=409)
+        location = self.reverse_action("detail", args=[parse_ck_id(serializer.instance.pk)[1]])
+        return Response(serializer.data, status=201, headers={"Location": location})
 
     @action(["POST"], detail=False)
     def bulk(self, request):

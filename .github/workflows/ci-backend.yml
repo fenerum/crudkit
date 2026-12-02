@@ -75,9 +75,23 @@ jobs:
         working-directory: backend
         run: uv run pytest
 
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        working-directory: backend
+        run: uv sync --all-extras
+      - name: Type check (ty, against ty-baseline.json)
+        working-directory: backend
+        run: uv run ty check --output-format github
+
   # Single stable context for branch protection; matrix job names change over time.
   backend:
-    needs: [test, test-postgres]
+    needs: [test, test-postgres, typecheck]
     if: always()
     runs-on: ubuntu-latest
     steps:

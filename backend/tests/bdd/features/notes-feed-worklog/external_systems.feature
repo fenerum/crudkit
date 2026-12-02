@@ -29,6 +29,11 @@ Feature: Records linked to external systems
     Then "7" in the "billing" system is linked to "Acme"
     And "Acme" has name "Acme Corp"
 
+  Scenario: An import without any fields still creates the linked record
+    When the "billing" system imports topic "9" without any fields
+    Then looking up topic "9" in the "billing" system finds a record
+    And that record was created by the system
+
   Scenario: A record is looked up by its id in the outside system
     Given a customer "Acme"
     And "Acme" is linked to "42" in the "billing" system

@@ -205,12 +205,14 @@ class BaseCrudKitManager(models.Manager):
                     before, obj, user=system, label=f"Updated from {system_name}", skip_unchanged=True
                 )
         except ExternalObject.DoesNotExist:
+            # A new record is created by the system unless the caller says otherwise.
+            create_values = {"created_by": system, "updated_by": system, **(create_defaults or defaults or {})}
             if kwargs:
                 before = self.filter(**kwargs).first()
-                obj, created = self.update_or_create(defaults=defaults, create_defaults=create_defaults, **kwargs)
+                obj, created = self.update_or_create(defaults=defaults, create_defaults=create_values, **kwargs)
             else:
                 before = None
-                obj = self.create(**kwargs, **create_defaults or defaults)
+                obj = self.create(**create_values)
                 created = True
             ChangeLog.objects.create_from_objects(
                 None if created else before, obj, user=system, label=f"Imported from {system_name}", skip_unchanged=True

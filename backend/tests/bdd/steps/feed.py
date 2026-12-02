@@ -23,7 +23,8 @@ Phrases this area adds:
 - `When Alice searches the snippets for "greet"`
 - `Given "Acme" is linked to "42" in the "billing" system` / `Then "42" in the "billing" system is linked to "Acme"`
 - `When the "billing" system imports customer "42" named "Initech"` (`, matching on email "x"` to adopt a record)
-- `Then looking up customer "42" in the "billing" system finds "Initech"` / `... finds nothing`
+- `When the "billing" system imports topic "9" without any fields`
+- `Then looking up customer "42" in the "billing" system finds "Initech"` / `... finds a record` (`And that record was created by the system`) / `... finds nothing`
 - `Then linking "Globex" to "42" in the "billing" system is refused`
 """
 
@@ -348,6 +349,21 @@ def imports_matching(world, system, model, system_id, label, field, value):
 @then(phrase('looking up {model:Model} "{system_id:Q}" in the "{system:Q}" system finds "{label:Q}"'))
 def lookup_finds(world, model, system_id, system, label):
     assert model.objects.get_external(system, system_id).pk == world.record(label).pk
+
+
+@when(phrase('the "{system:Q}" system imports {model:Model} "{system_id:Q}" without any fields'))
+def imports_without_fields(world, system, model, system_id):
+    model.objects.update_or_create_external(system, system_id)
+
+
+@then(phrase('looking up {model:Model} "{system_id:Q}" in the "{system:Q}" system finds a record'))
+def lookup_finds_a_record(world, model, system_id, system):
+    world.found = model.objects.get_external(system, system_id)
+
+
+@then(phrase("that record was created by the system"))
+def found_created_by_system(world):
+    assert world.found.created_by == get_system_user(), world.found.created_by
 
 
 @then(phrase('looking up {model:Model} "{system_id:Q}" in the "{system:Q}" system finds nothing'))

@@ -12,7 +12,7 @@ export default function AllObjects() {
       const data = await response.json();
       // Skip non-CRUD viewsets exposed by the DRF router. These don't have a
       // `/metadata/` action, so listing them here would 404.
-      const NON_MODEL_ENDPOINTS = new Set(['search', 'schema', 'token', 'widgets']);
+      const NON_MODEL_ENDPOINTS = new Set(['search', 'schema', 'token', 'widgets', 'artifacts']);
       return Object.keys(data).filter((key) => !NON_MODEL_ENDPOINTS.has(key));
     },
   });

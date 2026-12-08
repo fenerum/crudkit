@@ -1,5 +1,7 @@
 import time
+from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
 from django.db import models
 from django.utils import timezone
@@ -28,6 +30,7 @@ class Book(BaseCrudKitModel):
     title = models.CharField(max_length=255, verbose_name="name")
     author = models.ForeignKey(Author, on_delete=models.CASCADE)
     published_date = models.DateField(null=True, blank=True)
+    price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("12.50"))
 
     def __str__(self):
         return self.title
@@ -35,6 +38,28 @@ class Book(BaseCrudKitModel):
     class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
         search_fields = ["title"]
         allowed_prefills = ["title", "author"]
+
+
+class Quote(BaseCrudKitModel):
+    TYPE_ID = "QTE"
+
+    name = models.CharField(max_length=255)
+    book = models.ForeignKey(Book, on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField(default=1)
+    total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0"), editable=False)
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        super().clean()
+        if self.quantity is not None and not 1 <= self.quantity <= 10_000:
+            raise ValidationError({"quantity": "Choose between 1 and 10,000 copies."})
+        if self.book_id and self.quantity:
+            self.total = self.book.price * self.quantity
+
+    class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
+        search_fields = ["name"]
 
 
 class Reading(BaseCrudKitModel):

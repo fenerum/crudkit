@@ -15,6 +15,7 @@ import Breadcrumbs from "../components/Breadcrumbs";
 import CommandPalette from "../components/CommandPalette";
 import JobTray from "../components/JobTray";
 import {useDocumentTitle} from "../hooks/useDocumentTitle";
+import {useArtifacts} from "../data/artifacts";
 import {usePendingProposals} from "../hooks/usePendingProposals";
 import {useHotkeys} from "react-hotkeys-hook";
 import {ASSISTANT_OVERLAY_QUERY, NAV_OVERLAY_QUERY, useMediaQuery} from "../hooks/useMediaQuery";
@@ -255,6 +256,7 @@ function BaseLayoutInner() {
   }, []);
 
   const {isPending, items: menuViews} = useMenuViews();
+  const {data: artifacts = []} = useArtifacts();
   const {isPending: workspacesPending, items: allWorkspaces} = useWorkspaces();
   const {activeWorkspaceId, setActiveWorkspaceId} = useWorkspace();
 
@@ -447,6 +449,17 @@ function BaseLayoutInner() {
                 onClick={handleNavClick}
               />
             </NavSection>
+
+            {artifacts.length > 0 && <NavSection title="Tools">
+              {artifacts.map(tool => <NavItem
+                key={tool.slug}
+                href={`/tools/${tool.slug}`}
+                icon="layout-grid"
+                label={tool.title}
+                active={pathname === `/tools/${tool.slug}`}
+                onClick={handleNavClick}
+              />)}
+            </NavSection>}
 
             {/* My Views — private views the current user created */}
             <NavSection

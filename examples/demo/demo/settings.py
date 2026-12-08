@@ -111,3 +111,5 @@ CRUDKIT_AI_MODEL = os.environ.get("DEMO_AI_MODEL")
 CRUDKIT_FRONTEND_CONFIG = {
     "app_name": "CrudKit Demo",
 }
+
+CRUDKIT_ARTIFACTS = ["library.artifacts.pricing_calculator"]

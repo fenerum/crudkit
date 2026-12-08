@@ -13,7 +13,7 @@ export function unique(prefix: string) {
   return `${prefix} ${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 }
 
-async function authHeaders(request: APIRequestContext) {
+export async function authHeaders(request: APIRequestContext) {
   const token = await request.post('/api/v1/token/', {
     data: { username: 'admin', password: 'admin' },
   });

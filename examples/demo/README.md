@@ -6,6 +6,11 @@ serializers, viewsets or routes. `Reading` has choice and numeric fields plus
 a `Mark finished` action, so it exercises the kanban, gallery, quadrant and
 swimlane views.
 
+The **Pricing calculator** under Tools uses live book prices to estimate an
+order, prepare an unsaved `Quote` (QTE) form, or save a quote after confirmation.
+The saved total is calculated on the server from current prices. See
+[interactive tools](../../docs/interactive-tools.md) for the extension contract.
+
 ```
 uv sync
 uv run manage.py migrate

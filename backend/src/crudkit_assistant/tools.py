@@ -661,24 +661,10 @@ async def propose_revert(ctx: RunContext[AssistantDeps], change_set: str, reason
 # Form tools (chat only — fill the form in the user's browser; nothing is saved)
 
 
-def _form_values(model, fields: dict) -> dict:
-    """`fields` as the form holds them: foreign keys as {id, label}."""
-    values = {}
-    for name, value in fields.items():
-        field = model._meta.get_field(name)
-        if isinstance(value, dict) and field.is_relation:
-            value = value.get("id")
-        if field.is_relation and value not in (None, ""):
-            related = field.related_model._default_manager.get(pk=value)
-            value = {"id": str(related.pk), "label": str(related)}
-        values[name] = value
-    return values
-
-
 def _checked_form_fields(user, model, fields: dict) -> dict:
     if error := _field_errors(model, fields, user):
         raise ValueError(error)
-    return _form_values(model, fields)
+    return records.form_values(model, fields)
 
 
 def _sent_text(model, fields: dict, mode: str) -> str:

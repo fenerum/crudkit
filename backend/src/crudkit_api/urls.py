@@ -4,6 +4,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from crudkit.authorization import has_model_permission
 from crudkit.utils import get_model_types
+from crudkit_api.artifacts import ArtifactsViewSet
 from crudkit_api.authentication import LoginView, UserProfileView
 from crudkit_api.serializers import get_serializer
 from crudkit_api.views import ChangeSetRevertView, GenericViewSet, SearchViewSet, WidgetsViewSet
@@ -43,6 +44,7 @@ for type_id, mdl in get_model_types().items():
     )
 router.register(r"search", SearchViewSet, basename="search")
 router.register(r"widgets", WidgetsViewSet, basename="widgets")
+router.register(r"artifacts", ArtifactsViewSet, basename="artifacts")
 
 
 # Wire up our API using automatic URL routing.

@@ -756,7 +756,8 @@ creating one.
 Projects can also ship dedicated interactive tool pages: a pricing calculator,
 for example. These are registered in `CRUDKIT_ARTIFACTS` and run in isolated
 frames, with named backend operations executed as the current viewer. They can
-read data, prepare an unsaved create form, or request a confirmed write. See
+read data, prepare an unsaved create form, or request a confirmed write. A
+tool made for a kind of record is also offered on each such record's page. See
 [Interactive tools](interactive-tools.md) for authoring and the security boundary.
 
 ## The frontend config contract

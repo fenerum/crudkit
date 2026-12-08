@@ -45,6 +45,7 @@ customer_tool = Artifact(
         "broken": ArtifactOperation("Broken rename", broken, RenameInputs, write=True),
     },
     create_types=("CUS",),
+    record_types=("CUS",),
 )
 
 other_tool = Artifact(

@@ -26,6 +26,25 @@ Feature: Interactive tools supplied by the project
     When Bob opens the customer tool
     Then it is not found
 
+  Scenario: Tools say which records they are offered on
+    When Alice lists interactive tools
+    Then the customer tool is offered on customer records
+
+  Scenario: A tool opened from a record is told which record
+    When Alice opens the customer tool for "Acme"
+    Then the tool is told it was opened for "Acme"
+
+  Scenario: A tool is not opened for a record the person may not see
+    Given customers are visible only to their creators in tools
+    When Alice opens the customer tool for "Acme"
+    Then it is not found
+
+  Scenario: A tool is not opened for a kind of record it was not declared for
+    Given Alice can view topics
+    And a topic "Pricing"
+    When Alice opens the customer tool for "Pricing"
+    Then it is not found
+
   Scenario: Unregistered operations are unavailable
     When Alice calls an unregistered tool operation
     Then it is not found

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchMetadata, fetchObject } from "../data/api";
 import { generateBreadcrumbs } from "../utils/breadcrumbs";
 import { capitalize } from "../utils/urls";
-import { useArtifact } from '../data/artifacts';
+import { useArtifacts } from '../data/artifacts';
 
 // Breadcrumb trail with display text resolved: the model crumb gets the
 // verbose plural and a `/VIW/<id>` crumb gets the view's name once loaded.
@@ -11,7 +11,8 @@ import { useArtifact } from '../data/artifacts';
 export function useBreadcrumbs() {
   const { pathname } = useLocation();
   const crumbs = generateBreadcrumbs(pathname);
-  const { data: artifact } = useArtifact(crumbs.find(c => c.artifactSlug)?.artifactSlug || '');
+  const { data: artifacts = [] } = useArtifacts();
+  const artifact = artifacts.find(tool => tool.slug === crumbs.find(c => c.artifactSlug)?.artifactSlug);
 
   const modelType = crumbs.find((c) => c.modelType)?.modelType;
   const { data: metadata } = useQuery({

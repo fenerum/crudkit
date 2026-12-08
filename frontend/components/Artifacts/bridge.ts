@@ -2,6 +2,8 @@ export type ArtifactRequest =
   | { id: string; method: 'call'; name: string; inputs: Record<string, unknown> }
   | { id: string; method: 'openCreateForm'; type: string; values: Record<string, unknown> };
 
+export type ArtifactContext = { record: { id: string; type: string; label: string } | null };
+
 export function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
@@ -56,7 +58,7 @@ export function connectArtifactFrame(
   };
 }
 
-const SDK = `(() => {
+const SDK = `(context => {
   let port;
   let nextId = 0;
   const pending = new Map();
@@ -92,12 +94,15 @@ const SDK = `(() => {
     });
   }
   Object.defineProperty(window, 'crudkit', {value: Object.freeze({
+    context: Object.freeze({record: context.record && Object.freeze(context.record)}),
     call: (name, inputs = {}) => request({method: 'call', name, inputs}),
     openCreateForm: (type, values = {}) => request({method: 'openCreateForm', type, values}),
   })});
-})();`;
+})`;
 
-export function artifactDocument(html: string): string {
+export function artifactDocument(html: string, context: ArtifactContext): string {
+  // "<" is escaped so a record's label cannot end the script element.
+  const sdk = `${SDK}(${JSON.stringify(context).replace(/</g, '\\u003c')});`;
   const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><script>${SDK}</script>${html}`;
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><script>${sdk}</script>${html}`;
 }

@@ -11,6 +11,7 @@ def calculator(world):
 
 
 @given(phrase("{name:Actor} opens the pricing calculator"))
+@when(phrase("{name:Actor} opens the pricing calculator"))
 def open_calculator(world):
     world.page.goto("/tools/pricing-calculator")
     expect(calculator(world).get_by_role("status", name="Calculator status")).to_have_text(
@@ -76,3 +77,24 @@ def saved(world, label):
 @when(phrase("{name:Actor} opens an unknown interactive tool"))
 def unknown(world):
     world.page.goto("/tools/unknown")
+
+
+@when(phrase('{name:Actor} opens the "{tool:Q}" tab of "{label:Q}"'))
+def tool_tab(world, tool, label):
+    world.open(label)
+    world.banner.get_by_role("tab", name=tool).click()
+
+
+@when(phrase('{name:Actor} picks "{text:Q}" from the menu'))
+def picks_from_menu(world, text):
+    world.page.get_by_role("menuitem", name=text).click()
+
+
+@then(phrase('the calculator starts from the book "{label:Q}"'))
+def starts_from(world, label):
+    expect(calculator(world).get_by_label("Book", exact=True)).to_have_value(world.id(label))
+
+
+@then(phrase('the calculator does not start from the book "{label:Q}"'))
+def starts_from_none(world, label):
+    expect(calculator(world).get_by_label("Book", exact=True)).not_to_have_value(world.id(label))

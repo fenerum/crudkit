@@ -59,6 +59,7 @@ pricing_calculator = Artifact(
         "save-quote": ArtifactOperation("Save quote", save_quote, QuoteInputs, write=True),
     },
     create_types=("QTE",),
+    record_types=("PRD",),
 )
 ```
 
@@ -83,6 +84,27 @@ optional data-URI images. The policy blocks external resources, connections,
 nested frames, workers, form submission and runtime `eval`. Projects can bundle
 React or another library into the document; CrudKit does not compile JSX, load
 external packages or expose its own React tree.
+
+## Tools on a record's page
+
+`record_types` lists the TYPE_IDs a tool is made for. Every record of those
+types then offers it twice: as a tab on the record's page, and as "Open
+<title>" in the record's menu, which opens the tool's own page at
+`/tools/<slug>?record=<CK-ID>`. Either way the tool starts with that record in
+`crudkit.context.record`:
+
+```js
+const product = crudkit.context.record;   // {id, type, label}, or null without a record
+if (product) select.value = product.id;
+```
+
+The tool also stays in the sidebar, where it opens without a record, so handle
+`null`. A tool is only opened for a record of a declared type that the person
+may view; otherwise it is not found. Deleted records offer no tools.
+
+The context tells the page where it was opened, and nothing more: it is not
+passed to handlers and grants no access. Send the ID as an ordinary input, and
+check it in the handler as you would any other.
 
 ## JavaScript SDK
 
@@ -180,8 +202,9 @@ All endpoints use CrudKit's session/JWT authentication:
 
 | Endpoint | Behavior |
 | --- | --- |
-| `GET /api/v1/artifacts/` | Accessible `{slug, title}` definitions |
-| `GET /api/v1/artifacts/<slug>/` | Definition, HTML, operation labels/write flags and permitted create types |
+| `GET /api/v1/artifacts/` | Accessible `{slug, title, record_types}` definitions |
+| `GET /api/v1/artifacts/<slug>/` | Definition, HTML, operation labels/write flags, permitted create types and `context` |
+| `GET /api/v1/artifacts/<slug>/?record=<CK-ID>` | The same, with `context.record` set to `{id, type, label}`; not found unless the record is of a declared type and viewable |
 | `POST /api/v1/artifacts/<slug>/operations/<name>/` | `{inputs}`: reads return `{status: "completed", result}`; writes return `{status: "confirmation_required", label, inputs, confirmation}` without executing |
 | Same operation endpoint | `{inputs, confirmation}` executes the reviewed write |
 | `POST /api/v1/artifacts/<slug>/prepare-form/` | `{type, values}` returns checked `{type, values}` without saving |

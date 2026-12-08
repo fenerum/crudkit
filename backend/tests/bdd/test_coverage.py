@@ -45,7 +45,8 @@ def _url_names(patterns, namespace=""):
 
 def _endpoints():
     record_routes = {f"records.{name}" for name in STANDARD_ACTIONS}
-    record_routes |= {f"records.{action.url_path}" for action in GenericViewSet.get_extra_actions()}
+    # A route with parameters is named by its first segment ("external/<system>/<id>" is "external").
+    record_routes |= {f"records.{action.url_path.split('/')[0]}" for action in GenericViewSet.get_extra_actions()}
     # Per-type routes ("customer-list") are the generic record routes above.
     basenames = {model.__name__.lower() for model in get_model_types().values()}
     other = {

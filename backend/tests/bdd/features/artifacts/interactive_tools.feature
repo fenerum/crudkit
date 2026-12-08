@@ -103,6 +103,13 @@ Feature: Interactive tools supplied by the project
     And Alice asks the tool to list customers
     Then it is not found
 
+  Scenario: A change the record's own rules refuse is explained
+    Given customers may not be called "Blocked"
+    When Alice asks the tool to rename "Acme" to "Blocked"
+    And Alice confirms the tool operation
+    Then it is rejected with "Customers may not be called Blocked."
+    And "Acme" still has name "Acme"
+
   Scenario: Failed operations roll back their database changes
     When Alice prepares the broken tool operation for "Acme"
     And Alice confirms the tool operation

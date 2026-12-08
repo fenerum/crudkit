@@ -1,4 +1,4 @@
-import CrudKitAPIClient from './api';
+import CrudKitAPIClient, { withChangeSet } from './api';
 import { useQuery } from '@tanstack/react-query';
 
 export type ArtifactSummary = { slug: string; title: string };
@@ -29,5 +29,5 @@ export function useArtifact(slug: string) {
 }
 
 export async function artifactRequest(slug: string, path: string, body: Record<string, unknown>) {
-  return (await client.httpPost(`${root}${encodeURIComponent(slug)}/${path}/`, body)).json();
+  return withChangeSet(await client.httpPost(`${root}${encodeURIComponent(slug)}/${path}/`, body));
 }

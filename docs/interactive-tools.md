@@ -73,8 +73,9 @@ derived from `ArtifactInputs`. Extra fields and non-finite numbers are rejected
 by default; ordinary Pydantic value conversion applies. The default empty model
 is useful for operations with no arguments. Return JSON-serializable data,
 including Django-serializable Decimal values. Raise `ValueError` for user-visible
-validation errors or Django's `PermissionDenied` for refusals. Other failures
-return a generic error and are logged on the server.
+validation errors or Django's `PermissionDenied` for refusals. A validation
+error from a model's `clean()`, as `services` raises it, is shown the same way.
+Other failures return a generic error and are logged on the server.
 
 Templates render with no request/user context; fetch business data through
 operations. Ship a self-contained document with inline CSS/JavaScript and
@@ -116,7 +117,8 @@ methods wait for the private bridge to connect:
 
 Use `textContent` or your framework's escaping for data; avoid injecting it as
 HTML. The bridge accepts JSON requests up to 64 KiB and at most 16 pending
-requests. Calls time out after five minutes and are not automatically retried.
+requests. A malformed call (inputs that are not an object, say) is rejected at
+once. Calls time out after five minutes and are not automatically retried.
 A timeout does not prove a write failed: check its result before retrying.
 Iframe navigation disconnects capabilities and cancels a pending confirmation;
 reload the full page to reconnect.
@@ -132,8 +134,9 @@ are checked again on execution. The UI prevents double submission while pending.
 Operations run in a database transaction. A handler or result-serialization
 failure rolls back database changes. CrudKit services record changes in an audit
 change set attributed to the viewer, with client `artifact:<slug>/<operation>`;
-the response carries `X-CrudKit-Change-Set` if changes were logged. Ordinary
-history and undo rules apply. External side effects cannot be rolled back by
+the response carries `X-CrudKit-Change-Set` if changes were logged, and the
+confirmation's success notification then offers Undo. Ordinary history and undo
+rules apply. External side effects cannot be rolled back by
 the database: integration handlers must provide their own validation and
 idempotency. Signed approval does not guarantee exactly-once execution.
 

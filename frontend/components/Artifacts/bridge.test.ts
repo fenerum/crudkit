@@ -43,6 +43,16 @@ describe('artifact bridge', () => {
     expect(isArtifactRequest({ id: '2', method: 'openCreateForm', type: 'BOK', values: {} })).toBe(true);
   });
 
+  it('tells the SDK about a malformed request instead of leaving it pending', async () => {
+    const { iframe } = frame();
+    const handle = vi.fn();
+    connectArtifactFrame(iframe, handle);
+    const channel = Channel.current;
+    await channel.port1.onmessage!({ data: { id: '1', method: 'call', name: 'prices', inputs: null } });
+    expect(handle).not.toHaveBeenCalled();
+    expect(channel.port1.postMessage).toHaveBeenCalledWith({ id: '1', error: 'Invalid request.' });
+  });
+
   it('does not execute duplicate in-flight request IDs', async () => {
     const { iframe } = frame();
     let finish!: () => void;

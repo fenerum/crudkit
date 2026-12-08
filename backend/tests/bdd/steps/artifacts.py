@@ -4,6 +4,7 @@ import time
 from unittest.mock import patch
 
 from django.contrib.auth.models import Permission
+from django.core.exceptions import ValidationError
 from pytest_bdd import given, then, when
 from rest_framework.test import APIClient
 
@@ -32,6 +33,15 @@ def own_rows(monkeypatch):
 @given("customer email is restricted in tools")
 def restricted(monkeypatch):
     monkeypatch.setattr(Customer.CrudKitSettings, "restricted_fields", {"email": Restrict.view}, raising=False)
+
+
+@given(phrase('customers may not be called "{refused:Q}"'))
+def refused_name(monkeypatch, refused):
+    def clean(customer):
+        if customer.name == refused:
+            raise ValidationError({"name": f"Customers may not be called {refused}."})
+
+    monkeypatch.setattr(Customer, "clean", clean)
 
 
 @when(phrase("{name:Actor} lists interactive tools"))

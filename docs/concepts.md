@@ -751,13 +751,15 @@ so MCP clients and other agents can only propose them. Users can ask the
 sidebar for an agent ("every week, flag at-risk customers"): it proposes
 creating one.
 
-## The frontend config contract
+## Interactive tools
 
 Projects can also ship dedicated interactive tool pages: a pricing calculator,
 for example. These are registered in `CRUDKIT_ARTIFACTS` and run in isolated
 frames, with named backend operations executed as the current viewer. They can
 read data, prepare an unsaved create form, or request a confirmed write. See
 [Interactive tools](interactive-tools.md) for authoring and the security boundary.
+
+## The frontend config contract
 
 The built SPA shell (`index.html`) is served as a Django template by
 `crudkit_frontend`. Exactly two placeholders survive the Vite build (enforced

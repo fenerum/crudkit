@@ -27,6 +27,12 @@ Feature: Project-supplied interactive tools
     When Alice confirms the calculator change
     Then the calculator reports the saved quote "Confirmed group quote"
 
+  Scenario: A saved quote can be undone from the notification
+    When Alice asks the calculator to save "Undone group quote"
+    And Alice confirms the calculator change
+    And she undoes it from the notification
+    Then the quote "Undone group quote" is gone again
+
   Scenario: Unknown tools are unavailable
     When Alice opens an unknown interactive tool
     Then Alice is told "This tool is unavailable, or you do not have access."

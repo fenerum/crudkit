@@ -25,7 +25,13 @@ export function connectArtifactFrame(
   const pending = new Set<string>();
   let active = true;
   channel.port1.onmessage = async ({ data }: MessageEvent<unknown>) => {
-    if (!active || !isArtifactRequest(data) || pending.has(data.id)) return;
+    if (!active) return;
+    if (!isArtifactRequest(data)) {
+      // An author's malformed call fails at once instead of waiting for the SDK's timeout.
+      if (isObject(data) && typeof data.id === 'string') channel.port1.postMessage({ id: data.id, error: 'Invalid request.' });
+      return;
+    }
+    if (pending.has(data.id)) return;
     if (pending.size >= 16) {
       channel.port1.postMessage({ id: data.id, error: 'Too many pending requests.' });
       return;

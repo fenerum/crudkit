@@ -473,7 +473,7 @@ def bulk_apply(model, ids, user, permission: str, change, label: str | None = No
                         change(instance)
                     done += 1
                 except BULK_ERRORS as e:
-                    skipped.append({"id": pk, "label": str(instance), "reason": _error_text(e)})
+                    skipped.append({"id": pk, "label": str(instance), "reason": error_text(e)})
             jobs.progress(position, total=len(ids))
     result = {"done": done, "skipped": skipped}
     if tracker is not None and tracker.job is not None:
@@ -481,7 +481,7 @@ def bulk_apply(model, ids, user, permission: str, change, label: str | None = No
     return result
 
 
-def _error_text(error) -> str:
+def error_text(error) -> str:
     if isinstance(error, PermissionDenied):
         return "You may not do that"
     if isinstance(error, ValidationError):

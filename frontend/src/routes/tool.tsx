@@ -5,6 +5,7 @@ import ArtifactFrame from '../../components/Artifacts/ArtifactFrame';
 import type { ArtifactRequest } from '../../components/Artifacts/bridge';
 import Modal from '../../components/Modal';
 import { formatApiError } from '../../utils/apiErrors';
+import { showSuccessToast } from '../../components/SuccessToast';
 import { toast } from 'react-toastify';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -23,7 +24,7 @@ export default function Tool() {
 }
 
 function ToolPage({ slug }: { slug: string }) {
-  const { data: artifact, isPending, error } = useArtifact(slug);
+  const { data: artifact, isPending } = useArtifact(slug);
   const navigate = useNavigate();
   const queries = useQueryClient();
   const [approval, setApproval] = useState<Approval | null>(null);
@@ -94,8 +95,9 @@ function ToolPage({ slug }: { slug: string }) {
         inputs: next.inputs, confirmation: next.confirmation,
       });
       next.resolve(result.result);
-      toast.success(`${next.label}: completed.`);
-      void queries.invalidateQueries({ predicate: query => query.queryKey[0] !== 'artifacts' });
+      const refresh = () => void queries.invalidateQueries({ predicate: query => query.queryKey[0] !== 'artifacts' });
+      showSuccessToast({ label: next.label, verb: 'completed', changeSet: result._change_set, onUndone: refresh });
+      refresh();
     } catch (error) {
       const message = formatApiError(error) || 'Operation failed.';
       next.reject(new Error(message));
@@ -108,7 +110,8 @@ function ToolPage({ slug }: { slug: string }) {
   }
 
   if (isPending) return <p className="text-sm text-fg-3" role="status">Loading tool…</p>;
-  if (error || !artifact) return <p className="text-sm text-danger" role="alert">This tool is unavailable, or you do not have access.</p>;
+  // A failed background refetch keeps the loaded tool: its operations recheck access themselves.
+  if (!artifact) return <p className="text-sm text-danger" role="alert">This tool is unavailable, or you do not have access.</p>;
 
   return <div className="space-y-4">
     <h1 className="text-xl font-semibold text-fg-1">{artifact.title}</h1>

@@ -6,6 +6,7 @@ from typing import Any
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.template.loader import render_to_string
@@ -20,7 +21,7 @@ from crudkit.artifacts import ArtifactInputs, get_artifacts
 from crudkit.audit import audit
 from crudkit.authorization import has_model_permission
 from crudkit.utils import get_model_types
-from crudkit_api import records
+from crudkit_api import records, services
 
 logger = logging.getLogger(__name__)
 CONFIRMATION_SALT = "crudkit.artifacts.confirm"
@@ -132,8 +133,9 @@ class ArtifactsViewSet(viewsets.ViewSet):
                 result = json.loads(json.dumps(result, cls=DjangoJSONEncoder, allow_nan=False))
         except DjangoPermissionDenied as exc:
             raise PermissionDenied("You may not perform this operation.") from exc
-        except ValueError as exc:
-            raise ValidationError(str(exc)) from exc
+        except (ValueError, DjangoValidationError, ValidationError) as exc:
+            # The services raise a DRF error when a model's own rules refuse the values.
+            raise ValidationError(services.error_text(exc)) from exc
         except Exception:
             logger.exception("Artifact operation failed: %s/%s", artifact.slug, operation)
             return Response(

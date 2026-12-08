@@ -60,6 +60,12 @@ def not_saved(world, label):
     assert world.api.get("/api/v1/QTE/", _q=world.text(label))["count"] == 0
 
 
+@then(phrase('the quote "{label:Q}" is gone again'))
+def undone(world, label):
+    expect(world.page.get_by_role("alert").get_by_text("Undone:")).to_be_visible()
+    not_saved(world, label)
+
+
 @then(phrase('the calculator reports the saved quote "{label:Q}"'))
 def saved(world, label):
     expect(calculator(world).get_by_role("status", name="Calculator status")).to_contain_text(

@@ -14,7 +14,7 @@ export function isModalOpen() {
  * inside another form in the DOM. Note React events still bubble through the
  * portal along the component tree.
  */
-export default function Modal({ onClose, className = "max-w-md", children }) {
+export default function Modal({ onClose, className = "max-w-md", labelledBy, children }) {
   const idRef = useRef(Symbol("modal"));
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -50,6 +50,7 @@ export default function Modal({ onClose, className = "max-w-md", children }) {
       <div
         role="dialog"
         aria-modal="true"
+        aria-labelledby={labelledBy}
         className={`rounded-lg border border-border-1 bg-bg-2 p-5 w-full ${className}`}
         onClick={(e) => e.stopPropagation()}
       >

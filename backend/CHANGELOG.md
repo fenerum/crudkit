@@ -12,6 +12,15 @@
   `clean()` apply as for any create or update. Sending what is stored already writes and logs
   nothing. An ID linked to a deleted record is moved to the new one. Two requests racing to
   create the same ID: the second gets 409.
+- Project-defined interactive tools at `/tools/<slug>`, registered through
+  `CRUDKIT_ARTIFACTS`. Self-contained HTML runs in an isolated frame and can
+  call named backend operations as the viewer, prepare unsaved create forms,
+  and request validated, confirmed writes with ordinary history and undo.
+  A tool can declare `record_types` to be offered on those records, as a tab
+  and a menu entry, and reads the record it was opened for from
+  `crudkit.context.record`.
+  Includes a live book-pricing calculator in the demo. See
+  [interactive tools](../docs/interactive-tools.md) for authoring and trust limits.
 
 ## 0.12.0 (2026-11-30)
 

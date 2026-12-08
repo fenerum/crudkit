@@ -26,7 +26,31 @@ docs and code disagree, the installed package source is right:
 Don't add serializers, viewsets, URL routes, admin-style templates or frontend code for a CrudKit
 model. A new model, field or `@crm_action` shows up in the API (`/api/v1/<TYPE_ID>/`), the UI, the
 assistant and MCP automatically. Custom code is for business logic: actions, row rules, tasks,
-assistant tools, dashboard widgets.
+assistant tools, dashboard widgets and interactive tools.
+
+## Interactive tool pages
+
+Register trusted `Artifact` instances in `CRUDKIT_ARTIFACTS` (dotted paths).
+Each has a unique slug, title, template_name, required can_access(user), named
+`ArtifactOperation` handlers and optional create_types. Inputs subclass
+`ArtifactInputs` (Pydantic, extra fields forbidden by default). Operations receive
+`(user, inputs)`; writes set `write=True` and require confirmation in the host UI.
+`record_types` (TYPE_IDs) also offers the tool on those records, as a tab and a
+menu entry; the page then reads the record from `crudkit.context.record`
+(`{id, type, label}`, or null). Handlers never receive it: pass the ID as an input.
+
+Tools appear at `/tools/<slug>`, with `crudkit.call(name, inputs)` and
+`crudkit.openCreateForm(type, values)` available in their self-contained HTML.
+Preparing a form saves nothing. No CrudKit SPA rebuild is needed for project
+templates. Bundle any React/library code into the document; network/CDN loads
+and eval are blocked. Never add same-origin privileges to the iframe.
+
+Handlers are trusted project code: check model/object/action and field access,
+use permission-aware record reads and audited services, and recalculate prices
+when saving. A read declaration cannot enforce side-effect freedom in Python.
+Artifacts use normal viewer permissions; a handler invoking an LLM must also
+use `field_access.for_ai()`. See `docs/interactive-tools.md` at the installed
+version's tag for the full contract and security limits.
 
 ## Adding a model
 

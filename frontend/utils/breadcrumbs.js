@@ -22,6 +22,11 @@ export function generateBreadcrumbs(pathname, _params = {}) {
 
   const firstPart = pathParts[0];
 
+  if (firstPart === 'tools' && pathParts[1]) {
+    const slug = pathParts[1];
+    return [{ path: `/tools/${slug}`, text: capitalize(slug.replaceAll('-', ' ')), artifactSlug: slug }];
+  }
+
   if (SPECIAL_ROUTES[firstPart]) {
     crumbs.push({ path: `/${firstPart}`, text: SPECIAL_ROUTES[firstPart] });
     return crumbs;

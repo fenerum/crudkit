@@ -29,6 +29,7 @@ import DeleteRoute from './routes/delete';
 import Merge from './routes/merge';
 import Import from './routes/import';
 import NotFound from './routes/not-found';
+import Tool from './routes/tool';
 
 const queryClient = new QueryClient({
   // Pushed change hints keep data fresh while the socket is up.
@@ -97,6 +98,7 @@ export default function App() {
               <Route path="all-objects" element={<AllObjects />} />
               <Route path="profile" element={<Profile />} />
               <Route path="search" element={<SearchPage />} />
+              <Route path="tools/:slug" element={<Tool />} />
 
               <Route path=":segment/create" element={<Create />} />
               <Route path=":segment/edit" element={<Edit />} />

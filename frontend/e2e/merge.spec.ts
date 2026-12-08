@@ -8,8 +8,8 @@ test('merges two books, keeping a value from the second', async ({ page, request
 
   await page.goto(`/BOK?q=${encodeURIComponent(tag)}`);
   const main = page.getByRole('main');
-  await main.getByRole('checkbox', { name: `Select ${first.id}` }).check();
-  await main.getByRole('checkbox', { name: `Select ${second.id}` }).check();
+  await main.getByRole('checkbox', { name: `Select ${first.id}`, exact: true }).check();
+  await main.getByRole('checkbox', { name: `Select ${second.id}`, exact: true }).check();
   await main.getByRole('link', { name: 'Merge' }).click();
 
   await expect(page.getByRole('heading', { name: 'Merge 2 records' })).toBeVisible();

@@ -55,7 +55,7 @@ export function changeSetOf(response: Response): string | null {
   return response.headers.get(CHANGE_SET_HEADER);
 }
 
-async function withChangeSet(response: Response) {
+export async function withChangeSet(response: Response) {
   return { ...(await response.json()), _change_set: changeSetOf(response) };
 }
 

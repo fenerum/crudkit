@@ -11,15 +11,15 @@ test('selecting rows shows the bulk bar with a merge link', async ({ page, reque
   const main = page.getByRole('main');
   await expect(main.getByText('Showing 1–3 of 3')).toBeVisible();
 
-  await main.getByRole('checkbox', { name: `Select ${books[0].id}` }).check();
+  await main.getByRole('checkbox', { name: `Select ${books[0].id}`, exact: true }).check();
   await expect(main.getByText('1 selected')).toBeVisible();
   await expect(main.getByRole('link', { name: 'Merge' })).toHaveCount(0);
 
-  await main.getByRole('checkbox', { name: `Select ${books[1].id}` }).check();
-  await main.getByRole('checkbox', { name: `Select ${books[2].id}` }).check();
+  await main.getByRole('checkbox', { name: `Select ${books[1].id}`, exact: true }).check();
+  await main.getByRole('checkbox', { name: `Select ${books[2].id}`, exact: true }).check();
   await expect(main.getByText('3 selected')).toBeVisible();
 
-  await main.getByRole('checkbox', { name: `Select ${books[2].id}` }).uncheck();
+  await main.getByRole('checkbox', { name: `Select ${books[2].id}`, exact: true }).uncheck();
   await expect(main.getByText('2 selected')).toBeVisible();
   const merge = main.getByRole('link', { name: 'Merge' });
   await expect(merge).toHaveAttribute('href', `/BOK/merge?object_id=${books[0].id}&object_id=${books[1].id}`);

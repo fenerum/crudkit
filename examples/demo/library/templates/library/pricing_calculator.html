@@ -1,0 +1,110 @@
+<html lang="en">
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Book pricing calculator</title>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #182437; background: #fff; font-size: 15px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; }
+    h1 { font-size: 25px; letter-spacing: -.7px; font-weight: 650; margin: 0 0 10px; }
+    p { color: #596779; line-height: 1.6; margin: 0 0 24px; max-width: 65ch; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 40px; }
+    label { display: block; font-size: 14px; font-weight: 550; margin: 0 0 8px; }
+    input, select { font: inherit; color: inherit; width: 100%; border: 1px solid #cdd5df; border-radius: 6px; background: white; padding: 11px; margin-bottom: 24px; }
+    input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid #adc9fc; outline-offset: 2px; }
+    .line { display: flex; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid #e5eaf0; }
+    .line span:first-child { color: #596779; }
+    .price { font-variant-numeric: tabular-nums; }
+    aside { padding: 24px; background: #f3f7fd; border-radius: 10px; align-self: start; }
+    aside h2 { margin: 0 0 20px; font-size: 17px; font-weight: 600; }
+    .total { font-size: 36px; font-weight: 650; letter-spacing: -1px; margin: 10px 0 18px; display: block; }
+    .note { font-size: 13px; margin-bottom: 24px; }
+    button { font: inherit; cursor: pointer; border: 1px solid #cdd5df; border-radius: 6px; padding: 10px 14px; color: #253754; background: white; }
+    button:disabled { opacity: .55; cursor: wait; }
+    aside button { display: block; width: 100%; margin-top: 10px; }
+    .primary { color: white; background: #2462d1; border-color: #2462d1; }
+    #status { margin: 22px 0 0; min-height: 24px; font-size: 14px; }
+    @media (max-width: 720px) { body { padding: 20px; } .layout { grid-template-columns: 1fr; gap: 24px; } }
+  </style>
+</head>
+<body>
+  <h1>Build a book quote</h1>
+  <p>Choose a book and quantity to estimate your order. Check the latest price, prepare a quote to review, or save it here.</p>
+  <div class="layout">
+    <section aria-label="Quote inputs">
+      <label for="book">Book</label>
+      <select id="book" disabled><option>Loading available books…</option></select>
+      <label for="quantity">Quantity</label>
+      <input id="quantity" type="number" min="1" max="10000" value="10">
+      <label for="name">Quote name</label>
+      <input id="name" maxlength="255" value="Book club order">
+      <div class="line"><span>Unit price</span><strong class="price" id="unit">—</strong></div>
+      <div class="line"><span>Copies</span><strong class="price" id="copies">10</strong></div>
+      <div style="margin-top: 20px"><button id="check" disabled>Check current price</button></div>
+    </section>
+    <aside aria-label="Order estimate">
+      <h2>Estimated total</h2>
+      <output id="total" class="total price" aria-live="polite">—</output>
+      <p class="note">In EUR. The saved quote uses the price in effect when you save.</p>
+      <button id="prepare" disabled>Prepare quote</button>
+      <button id="save" class="primary" disabled>Save quote</button>
+    </aside>
+  </div>
+  <p id="status" role="status" aria-label="Calculator status" aria-live="polite">Loading prices…</p>
+  <script>
+    (() => {
+      const el = id => document.getElementById(id);
+      const money = value => new Intl.NumberFormat('en-IE', {style: 'currency', currency: 'EUR'}).format(value);
+      let books = [];
+      let busy = false;
+      function selected() { return books.find(book => book.id === el('book').value); }
+      function inputs() { return {book: el('book').value, quantity: Number(el('quantity').value), name: el('name').value}; }
+      function update() {
+        const book = selected();
+        const valid = !!book && el('quantity').checkValidity() && inputs().quantity >= 1 && !!inputs().name.trim();
+        el('unit').textContent = book ? money(Number(book.price)) : '—';
+        el('copies').textContent = el('quantity').value;
+        el('total').textContent = valid ? money(Number(book.price) * inputs().quantity) : '—';
+        ['check', 'prepare', 'save'].forEach(id => { el(id).disabled = busy || !valid; });
+      }
+      async function run(action) {
+        busy = true;
+        update();
+        try { await action(); }
+        catch (error) { el('status').textContent = error.message; }
+        finally { busy = false; update(); }
+      }
+      ['book', 'quantity', 'name'].forEach(id => el(id).addEventListener('input', update));
+      el('check').onclick = () => run(async () => {
+        const values = inputs();
+        const result = await crudkit.call('estimate', values);
+        books.find(book => book.id === values.book).price = result.unit_price;
+        el('status').textContent = 'Estimate checked against current prices.';
+      });
+      el('prepare').onclick = () => run(async () => {
+        const values = {...inputs(), book: {id: selected().id, label: selected().label}};
+        await crudkit.openCreateForm('QTE', values);
+      });
+      el('save').onclick = () => run(async () => {
+        const result = await crudkit.call('save-quote', inputs());
+        el('status').textContent = 'Saved ' + result.name + ' (' + result.id + ') for ' + money(result.total) + '.';
+      });
+      run(async () => {
+        const data = await crudkit.call('prices');
+        books = data.results;
+        el('book').replaceChildren();
+        books.forEach(book => {
+          const option = document.createElement('option');
+          option.value = book.id;
+          option.textContent = book.title;
+          el('book').append(option);
+        });
+        const opened = crudkit.context.record;
+        if (opened && books.some(book => book.id === opened.id)) el('book').value = opened.id;
+        el('book').disabled = !books.length;
+        el('status').textContent = books.length ? 'Prices loaded from the book catalogue.' : 'No books are available.';
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -41,6 +41,7 @@ function SuccessMessage({ label, verb, onOpen, changeSet, onUndone, closeToast }
 
 // A success toast linking to the record, with an Undo button when the write
 // reported its change set.
+/** @param {{ label: string, verb: string, onOpen?: () => void, changeSet?: string | null, onUndone?: () => void }} props */
 export function showSuccessToast({ label, verb, onOpen, changeSet, onUndone }) {
   toast.success(
     ({ closeToast }) => (

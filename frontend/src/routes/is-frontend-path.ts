@@ -10,6 +10,7 @@ const FRONTEND_ROUTE_RES: RegExp[] = [
   /^\/all-objects\/?$/,
   /^\/profile\/?$/,
   /^\/search\/?$/,
+  /^\/tools\/[a-z][a-z0-9_-]*\/?$/,
   new RegExp(`^\\/${SEGMENT}\\/?$`),
   new RegExp(`^\\/${SEGMENT}\\/(create|edit|delete|merge|import)\\/?$`),
   new RegExp(`^\\/${SEGMENT}\\/VIW\\/[^/]+\\/?$`),

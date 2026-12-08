@@ -1,14 +1,16 @@
+import { createObject, unique } from './helpers';
 import { expect, test } from '@playwright/test';
 
-test('pages through a list with Next and Previous', async ({ page }) => {
-  // Other specs create Authors in the shared DB, so read the total instead of
-  // assuming the seeded count.
-  await page.goto('/AUT?page_size=1');
+test('pages through a list with Next and Previous', async ({ page, request }) => {
+  const prefix = unique('Pagination author');
+  await Promise.all([1, 2, 3].map(number => createObject(request, 'AUT', { name: `${prefix} ${number}` })));
+  const query = encodeURIComponent(prefix);
+  await page.goto(`/AUT?page_size=1&q=${query}`);
   const main = page.getByRole('main');
   const showing = main.getByText(/^Showing 1–1 of \d+$/);
   await expect(showing).toBeVisible();
   const total = Number((await showing.textContent())!.match(/of (\d+)/)![1]);
-  expect(total).toBeGreaterThanOrEqual(3);
+  expect(total).toBe(3);
   await expect(main.getByRole('button', { name: 'Previous' })).toBeDisabled();
 
   await main.getByRole('button', { name: 'Next' }).click();
@@ -22,7 +24,7 @@ test('pages through a list with Next and Previous', async ({ page }) => {
   await main.getByRole('button', { name: 'Previous' }).click();
   await expect(main.getByText(`Showing 2–2 of ${total}`)).toBeVisible();
 
-  await page.goto(`/AUT?page_size=1&page=${total}`);
+  await page.goto(`/AUT?page_size=1&page=${total}&q=${query}`);
   await expect(main.getByText(`Showing ${total}–${total} of ${total}`)).toBeVisible();
   await expect(main.getByRole('button', { name: 'Next' })).toBeDisabled();
 });

@@ -19,6 +19,8 @@ import AgentRunOutput, { AGENT_RUN_BLOCK_FIELDS } from '../../components/AgentRu
 import ProgressBar from '../../components/ProgressBar';
 import { jobProgressText } from '../../components/JobTray';
 import { useJobsFor } from '../../data/jobs';
+import { useArtifacts } from '../../data/artifacts';
+import ArtifactTool from '../../components/Artifacts/ArtifactTool';
 
 function truncateLabel(s: string, max = 18) {
   if (typeof s !== 'string') return '';
@@ -57,7 +59,7 @@ function InlineTab({ inline, parent_object_id }: any) {
   );
 }
 
-function DetailWebTabs({ fieldPairs, object, metadata, layout, type, id, right, primary, notices }: any) {
+function DetailWebTabs({ fieldPairs, object, metadata, layout, type, id, tools, right, primary, notices }: any) {
   const [searchParams, setSearchParams] = useSearchParams();
   const client = useMemo(() => new CrudKitAPIClient(), []);
 
@@ -110,6 +112,7 @@ function DetailWebTabs({ fieldPairs, object, metadata, layout, type, id, right, 
 
   const tabIds = ['properties'];
   otherInlines.forEach(([mdl]: any) => tabIds.push(`inline-${mdl}`));
+  tools.forEach((tool: any) => tabIds.push(`tool-${tool.slug}`));
   tabIds.push('history');
 
   const defaultTab = 'properties';
@@ -158,6 +161,21 @@ function DetailWebTabs({ fieldPairs, object, metadata, layout, type, id, right, 
           </button>
         );
       })}
+      {tools.map((tool: any) => {
+        const tabId = `tool-${tool.slug}`;
+        return (
+          <button
+            key={tabId}
+            type="button"
+            role="tab"
+            aria-selected={tab === tabId}
+            className={`ck-tab ${tab === tabId ? 'is-on' : ''}`}
+            onClick={() => setTab(tabId)}
+          >
+            <span title={tool.title}>{truncateLabel(tool.title)}</span>
+          </button>
+        );
+      })}
       <button
         type="button"
         role="tab"
@@ -177,7 +195,7 @@ function DetailWebTabs({ fieldPairs, object, metadata, layout, type, id, right, 
     middle: tabs,
     right,
     primary,
-  }), [tab, countsKey, otherInlines.length, object.label, object.id, object.deleted, metadata]);
+  }), [tab, countsKey, otherInlines.length, tools.length, object.label, object.id, object.deleted, metadata]);
 
   return (
     <>
@@ -225,6 +243,9 @@ function DetailWebTabs({ fieldPairs, object, metadata, layout, type, id, right, 
             />
           );
         })}
+        {tools.map((tool: any) => tab === `tool-${tool.slug}` && (
+          <ArtifactTool key={`${tool.slug}:${id}`} slug={tool.slug} record={id} />
+        ))}
         {tab === 'history' && <History type={type} id={id} metadata={metadata} />}
       </div>
     </>
@@ -343,6 +364,12 @@ export default function Detail() {
 
   const object = objectQuery.data;
   const metadata = metadataQuery.data;
+  // The tools offered on this kind of record: each gets a tab, and a menu entry opening it on its own page.
+  const { data: artifacts } = useArtifacts();
+  const tools = useMemo(
+    () => (object?.deleted ? [] : (artifacts || []).filter((tool) => tool.record_types.includes(type))),
+    [artifacts, object?.deleted, type],
+  );
   const layout = layoutData;
   const ready =
     !objectQuery.isPending &&
@@ -367,6 +394,13 @@ export default function Detail() {
             actionMutation.mutate(action.action);
           }
         },
+      });
+    });
+    tools.forEach((tool) => {
+      items.push({
+        label: `Open ${tool.title}`,
+        icon: 'layout-grid',
+        onSelect: () => navigate(`/tools/${tool.slug}?record=${id}`),
       });
     });
     items.push({
@@ -396,7 +430,7 @@ export default function Detail() {
     return items;
     // `actionMutation` intentionally omitted: its `.mutate` reference is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, metadata, layout, currentUrl, id, object, navigate]);
+  }, [ready, metadata, layout, currentUrl, id, object, navigate, tools]);
 
   if (objectQuery.isPending || metadataQuery.isPending || layoutsQuery.isPending) {
     return <div className="px-1 py-6 text-sm text-fg-3 animate-pulse">Loading…</div>;
@@ -415,6 +449,7 @@ export default function Detail() {
       layout={layout}
       type={type}
       id={id}
+      tools={tools}
       right={<OverflowMenu items={overflowItems} size="sm" />}
       primary={object.deleted ? null : (
         <Link to={url(object.id, 'edit', { next: currentUrl })} className="ck-btn ck-btn-primary ck-btn-sm">

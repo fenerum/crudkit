@@ -500,6 +500,20 @@ def checked_fields(model, user, fields) -> dict:
     return check_values(user, {f.name: f for f, _ in writable_fields(model, user)}, fields)
 
 
+def form_values(model, fields: dict) -> dict:
+    """Checked field values as form inputs hold them, with canonical related-record labels."""
+    values = {}
+    for name, value in fields.items():
+        field = model._meta.get_field(name)
+        if isinstance(value, dict) and field.is_relation:
+            value = value.get("id")
+        if field.is_relation and value not in (None, ""):
+            related = field.related_model._default_manager.get(pk=value)
+            value = {"id": str(related.pk), "label": str(related)}
+        values[name] = value
+    return values
+
+
 def check_values(user, writable: dict, fields: dict) -> dict:
     """`fields` only names fields in `writable` ({name: field}), and its FK
     values are rows that exist and `user` can see."""

@@ -85,11 +85,19 @@ describe('artifact bridge', () => {
   });
 
   it('puts the restrictive policy and SDK before project content', () => {
-    const html = artifactDocument('<script>customCode()</script>');
+    const html = artifactDocument('<script>customCode()</script>', { record: null });
     expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('customCode()'));
     expect(html).toContain("connect-src 'none'");
     expect(html).toContain("form-action 'none'");
     expect(html).toContain('event.source !== parent');
     expect(html).not.toContain('accessToken');
+  });
+
+  it('tells the tool its record without letting a label end the script', () => {
+    const record = { id: 'CUS1', type: 'CUS', label: '</script><script>alert(1)</script>' };
+    const html = artifactDocument('<p>Tool</p>', { record });
+    expect(html).not.toContain('</script><script>alert(1)');
+    const literal = html.slice(html.lastIndexOf('})(') + 3, html.indexOf(');</script>'));
+    expect(JSON.parse(literal)).toEqual({ record });
   });
 });

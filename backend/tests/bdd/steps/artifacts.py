@@ -70,7 +70,24 @@ def tool_shown(world):
     assert data["title"] == "Customer tool"
     assert "Calculate" in data["html"]
     assert data["operations"]["rename"]["write"]
+    assert data["context"] == {"record": None}
     assert world.response["Cache-Control"] == "no-store"
+
+
+@then("the customer tool is offered on customer records")
+def offered_on(world):
+    tools = {tool["slug"]: tool["record_types"] for tool in world.response.json()}
+    assert tools == {"customer-tool": ["CUS"], "other-tool": []}
+
+
+@when(phrase('{name:Actor} opens the customer tool for "{label:Q}"'))
+def open_for(world, name, label):
+    world.remember(name, world.api(name).get(f"{ROOT}customer-tool/", {"record": world.ck_id(label)}))
+
+
+@then(phrase('the tool is told it was opened for "{label:Q}"'))
+def told_record(world, label):
+    assert world.response.json()["context"] == {"record": {"id": world.ck_id(label), "type": "CUS", "label": label}}
 
 
 def call(world, name, operation, inputs=None, confirmation=None, tool="customer-tool"):

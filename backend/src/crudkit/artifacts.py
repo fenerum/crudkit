@@ -33,6 +33,8 @@ class Artifact:
     can_access: Callable[[Any], bool]
     operations: dict[str, ArtifactOperation] = field(default_factory=dict)
     create_types: tuple[str, ...] = ()
+    # TYPE_IDs whose record pages offer this tool, opened for that record.
+    record_types: tuple[str, ...] = ()
 
 
 def get_artifacts() -> dict[str, Artifact]:
@@ -46,6 +48,9 @@ def get_artifacts() -> dict[str, Artifact]:
             raise ImproperlyConfigured(f"Invalid or duplicate artifact slug: {artifact.slug!r}.")
         if not artifact.title or not artifact.template_name or not callable(artifact.can_access):
             raise ImproperlyConfigured(f"Artifact {artifact.slug!r} needs a title, template and access predicate.")
+        for types in (artifact.create_types, artifact.record_types):
+            if not isinstance(types, tuple | list) or not all(isinstance(type_id, str) for type_id in types):
+                raise ImproperlyConfigured(f"Artifact {artifact.slug!r} lists its types as a tuple of TYPE_IDs.")
         for name, operation in artifact.operations.items():
             if (
                 not NAME.fullmatch(name)

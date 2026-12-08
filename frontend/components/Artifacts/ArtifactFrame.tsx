@@ -1,20 +1,21 @@
-import { type ArtifactRequest, artifactDocument, connectArtifactFrame } from './bridge';
+import { type ArtifactContext, type ArtifactRequest, artifactDocument, connectArtifactFrame } from './bridge';
 import { useEffect, useMemo, useRef } from 'react';
 
 type Props = {
   title: string;
   html: string;
+  context: ArtifactContext;
   onRequest: (request: ArtifactRequest, signal: AbortSignal) => Promise<unknown>;
   onInvalidated: () => void;
 };
 
-export default function ArtifactFrame({ title, html, onRequest, onInvalidated }: Props) {
+export default function ArtifactFrame({ title, html, context, onRequest, onInvalidated }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const disconnect = useRef<(() => void) | null>(null);
   const loaded = useRef(false);
   const handle = useRef(onRequest);
   handle.current = onRequest;
-  const document = useMemo(() => artifactDocument(html), [html]);
+  const document = useMemo(() => artifactDocument(html, context), [html, context]);
 
   useEffect(() => () => disconnect.current?.(), []);
 

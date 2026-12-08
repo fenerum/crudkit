@@ -8,7 +8,8 @@ swimlane views.
 
 The **Pricing calculator** under Tools uses live book prices to estimate an
 order, prepare an unsaved `Quote` (QTE) form, or save a quote after confirmation.
-The saved total is calculated on the server from current prices. See
+The saved total is calculated on the server from current prices. Each book's
+page offers the calculator too, starting from that book. See
 [interactive tools](../../docs/interactive-tools.md) for the extension contract.
 
 ```

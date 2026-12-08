@@ -34,3 +34,11 @@ class ArtifactRegistryTests(SimpleTestCase):
                 with patch("crudkit.artifacts.import_string", return_value=definition):
                     with self.assertRaises(ImproperlyConfigured):
                         get_artifacts()
+
+    @override_settings(CRUDKIT_ARTIFACTS=["one"])
+    def test_types_are_listed_not_spelled_out(self):
+        for definition in [replace(customer_tool, record_types="CUS"), replace(customer_tool, create_types="CUS")]:
+            with self.subTest(definition=definition):
+                with patch("crudkit.artifacts.import_string", return_value=definition):
+                    with self.assertRaisesMessage(ImproperlyConfigured, "tuple of TYPE_IDs"):
+                        get_artifacts()

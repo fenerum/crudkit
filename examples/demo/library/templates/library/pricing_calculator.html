@@ -99,6 +99,8 @@
           option.textContent = book.title;
           el('book').append(option);
         });
+        const opened = crudkit.context.record;
+        if (opened && books.some(book => book.id === opened.id)) el('book').value = opened.id;
         el('book').disabled = !books.length;
         el('status').textContent = books.length ? 'Prices loaded from the book catalogue.' : 'No books are available.';
       });

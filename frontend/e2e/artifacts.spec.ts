@@ -135,3 +135,32 @@ test('a late write preparation cannot reopen confirmation after the frame leaves
   await response;
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('a record offers its tools on a tab and on their own page, starting from that record', async ({ page, request }) => {
+  const authors = await request.get('/api/v1/AUT/?page_size=1', { headers: await authHeaders(request) });
+  const author = (await authors.json()).results[0];
+  const title = unique('Context book');
+  const book = await createObject(request, 'BOK', { title, author: author.id });
+  await page.goto(`/${book.id}`);
+  await page.getByRole('tab', { name: 'Pricing calculator' }).click();
+  await expect(page).toHaveURL(`/${book.id}?tab=tool-pricing-calculator`);
+  await expect(frame(page).getByLabel('Book', { exact: true })).toHaveValue(book.id);
+  const context = await frame(page).locator('body').evaluate(() => {
+    const crudkit = (window as unknown as { crudkit: { context: { record: unknown } } }).crudkit;
+    return { record: crudkit.context.record, frozen: Object.isFrozen(crudkit.context) };
+  });
+  expect(context).toEqual({ record: { id: book.id, type: 'BOK', label: title }, frozen: true });
+
+  await page.getByRole('button', { name: /^Actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Open Pricing calculator' }).click();
+  await expect(page).toHaveURL(`/tools/pricing-calculator?record=${book.id}`);
+  await expect(frame(page).getByLabel('Book', { exact: true })).toHaveValue(book.id);
+  await expect(page.getByRole('main').getByRole('link', { name: title })).toHaveAttribute('href', `/${book.id}`);
+});
+
+test('a tool is not opened for a record of another kind', async ({ page, request }) => {
+  const authors = await request.get('/api/v1/AUT/?page_size=1', { headers: await authHeaders(request) });
+  const author = (await authors.json()).results[0];
+  await page.goto(`/tools/pricing-calculator?record=${author.id}`);
+  await expect(page.getByRole('alert')).toHaveText('This tool is unavailable, or you do not have access.');
+});

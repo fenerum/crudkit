@@ -35,6 +35,9 @@ Each has a unique slug, title, template_name, required can_access(user), named
 `ArtifactOperation` handlers and optional create_types. Inputs subclass
 `ArtifactInputs` (Pydantic, extra fields forbidden by default). Operations receive
 `(user, inputs)`; writes set `write=True` and require confirmation in the host UI.
+`record_types` (TYPE_IDs) also offers the tool on those records, as a tab and a
+menu entry; the page then reads the record from `crudkit.context.record`
+(`{id, type, label}`, or null). Handlers never receive it: pass the ID as an input.
 
 Tools appear at `/tools/<slug>`, with `crudkit.call(name, inputs)` and
 `crudkit.openCreateForm(type, values)` available in their self-contained HTML.

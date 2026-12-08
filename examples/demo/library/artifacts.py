@@ -45,4 +45,5 @@ pricing_calculator = Artifact(
         "save-quote": ArtifactOperation("Save book quote", save_quote, QuoteInputs, write=True),
     },
     create_types=("QTE",),
+    record_types=("BOK",),
 )

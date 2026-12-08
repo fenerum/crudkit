@@ -19,7 +19,8 @@ from rest_framework.response import Response
 
 from crudkit.artifacts import ArtifactInputs, get_artifacts
 from crudkit.audit import audit
-from crudkit.authorization import has_model_permission
+from crudkit.authorization import get_authorized_instance, has_model_permission
+from crudkit.models import ck_id_regex, parse_ck_id
 from crudkit.utils import get_model_types
 from crudkit_api import records, services
 
@@ -53,7 +54,18 @@ def validate_inputs(schema, value):
 
 
 def definition(artifact):
-    return {"slug": artifact.slug, "title": artifact.title}
+    return {"slug": artifact.slug, "title": artifact.title, "record_types": list(artifact.record_types)}
+
+
+def record_context(artifact, user, record_id):
+    """The record a tool is opened for, as the tool is told about it."""
+    if not ck_id_regex.fullmatch(record_id):
+        raise NotFound("Record not found.")
+    type_id, pk = parse_ck_id(record_id)
+    instance = get_authorized_instance(user, type_id, pk) if type_id in artifact.record_types else None
+    if instance is None:
+        raise NotFound("Record not found.")
+    return {"id": record_id, "type": type_id, "label": str(instance)}
 
 
 class ArtifactsViewSet(viewsets.ViewSet):
@@ -78,9 +90,11 @@ class ArtifactsViewSet(viewsets.ViewSet):
 
     def retrieve(self, request, pk=None):
         artifact = self.get_artifact(request, pk)
+        record_id = request.query_params.get("record")
         return Response(
             {
                 **definition(artifact),
+                "context": {"record": record_context(artifact, request.user, record_id) if record_id else None},
                 "html": render_to_string(artifact.template_name),
                 "operations": {
                     name: {"label": op.label, "write": op.write} for name, op in artifact.operations.items()

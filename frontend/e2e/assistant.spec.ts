@@ -7,7 +7,7 @@ test('assistant sidebar follows the screen and keeps its conversation', async ({
   const sidebar = page.getByRole('complementary', { name: 'Assistant chat' });
   await expect(sidebar.getByText('Ready')).toBeVisible();
 
-  await page.getByRole('checkbox', { name: 'Select BOK1' }).check();
+  await page.getByRole('checkbox', { name: 'Select BOK1', exact: true }).check();
   await expect(sidebar.getByTestId('assistant-screen')).toHaveText('BOK list · 1 selected');
 
   // e2e runs the demo with pydantic-ai's test model, which answers with canned text.

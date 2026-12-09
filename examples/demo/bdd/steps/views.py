@@ -10,6 +10,8 @@ lanes (swimlane) and conversation inbox.
 - `Then the view "V" is offered|is not offered above the list|in the sidebar`
 - Board: `Then the "To read" column holds "X"`, `Then the card "X" shows its priority "High"`,
   `When she drags "X" to the "Finished" column`, `When she drags "X" above "Y"`,
+  `Given 20 readings with status "To read"`, `When she drags "X" straight across to the "Finished" column`,
+  `Then the board stays where she was`,
   `Then "X" comes before "Y" in the "Reading" column`, `When she adds a card to the "Finished" column`
 - Gallery: `Then the card "X" is labelled "To read"`, `When she narrows the gallery to "Finished"`,
   `Then she sees|does not see the card "X"`
@@ -180,6 +182,46 @@ def drags_to_column(world, text, column_name):
     expect(card(world, text)).to_be_visible()
     target = column(world, column_name)
     drag(world, card(world, text), target, 120, "PATCH", f"/api/v1/{record_id[:3]}/{record_id}/")
+
+
+@given(phrase('{count:d} {model:Model} with {field:Words} "{value:Q}"'))
+def many_records(world, count, model, field, value):
+    for number in range(1, count + 1):
+        world.create(model, f"Filler {number}", {field: value})
+
+
+def board_scroll(world):
+    return world.page.locator(".ck-main-scroll").evaluate("el => el.scrollTop")
+
+
+@when(phrase('{name:Actor} drags "{text:Q}" straight across to the "{column_name:Q}" column'))
+def drags_straight_across(world, text, column_name):
+    """Drag sideways at the card's own height, so a card deep in a long column
+    lands far below the target column's last card."""
+    record_id = world.id(text)
+    source = card(world, text)
+    # Centred, so the drag stays clear of the edges where the board auto-scrolls.
+    source.evaluate("el => el.scrollIntoView({block: 'center'})")
+    world.board_scroll = board_scroll(world)
+    assert world.board_scroll > 0, "the card is not far enough down to need scrolling"
+    start = source.bounding_box()
+    target = column(world, column_name).bounding_box()
+    y = start["y"] + start["height"] / 2
+    path = f"/api/v1/{record_id[:3]}/{record_id}/"
+    with world.page.expect_response(lambda r: r.request.method == "PATCH" and path in r.url) as saved:
+        world.page.mouse.move(start["x"] + start["width"] / 2, y)
+        world.page.mouse.down()
+        world.page.mouse.move(target["x"] + target["width"] / 2, y, steps=20)
+        world.page.mouse.up()
+    assert saved.value.ok
+
+
+@then(phrase("the board stays where she was"))
+def board_stays(world):
+    # The card leaving its column shortens the board by about one card, which
+    # can pull a page scrolled to the bottom up a little; a jump is far more.
+    now = board_scroll(world)
+    assert abs(now - world.board_scroll) < 150, f"scrolled from {world.board_scroll} to {now}"
 
 
 @when(phrase('{name:Actor} drags "{text:Q}" above "{other:Q}"'))

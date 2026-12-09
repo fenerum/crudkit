@@ -25,6 +25,19 @@ Feature: View layouts
     Then the "Finished" column holds "Drag me"
 
   @layout:kanban
+  Scenario: A card far down a long column moves across without scrolling back up
+    Given 20 readings with status "To read"
+    And a reading "Deep card" with:
+      | status     | To read |
+      | sort order | 99999   |
+    When Alice opens the view "Board" of the readings
+    And she drags "Deep card" straight across to the "Finished" column
+    Then she is told "Status updated"
+    And the board stays where she was
+    When she reloads the page
+    Then the "Finished" column holds "Deep card"
+
+  @layout:kanban
   Scenario: Finishing a reading on the board celebrates
     Given a reading "Almost done" with status "Reading"
     When Alice opens the view "Board" of the readings

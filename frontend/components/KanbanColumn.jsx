@@ -74,7 +74,7 @@ export default function KanbanColumn({
 
         {!isCollapsed && (
           <div
-            className="flex flex-col gap-1.5 min-h-[40px] rounded-md p-px transition-colors duration-fast"
+            className="flex-1 flex flex-col gap-1.5 min-h-[40px] rounded-md p-px transition-colors duration-fast"
             style={isOver ? { background: 'color-mix(in srgb, var(--primary-400) 8%, transparent)', outline: '1px dashed var(--primary-400)' } : undefined}
           >
             {items.length === 0 ? (

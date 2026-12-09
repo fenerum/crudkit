@@ -179,6 +179,8 @@ class World:
     names: dict = field(default_factory=dict)
     # label -> CK-ID
     ids: dict = field(default_factory=dict)
+    # where the board was scrolled to before a drag
+    board_scroll: float = 0
 
     @property
     def main(self):

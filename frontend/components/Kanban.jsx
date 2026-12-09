@@ -5,6 +5,7 @@ import {
     KeyboardSensor,
     PointerSensor,
     closestCorners,
+    pointerWithin,
     useSensor,
     useSensors,
 } from '@dnd-kit/core';
@@ -20,6 +21,14 @@ import { toast } from "react-toastify";
 import ErrorMessage from "./ErrorMessage.jsx";
 import { Icon } from "./ui";
 import { formatApiError } from "../utils/apiErrors";
+
+// Columns stretch to the tallest one, so the pointer can drop a card from
+// deep in a long column straight into a short one without scrolling back up.
+// Falls back to closestCorners when the pointer is outside every column.
+const collisionDetection = (args) => {
+    const hits = pointerWithin(args);
+    return hits.length ? hits : closestCorners(args);
+};
 
 const NUMERIC_FIELD_TYPES = new Set([
     'IntegerField', 'PositiveIntegerField', 'SmallIntegerField', 'PositiveSmallIntegerField',
@@ -166,12 +175,12 @@ export default function KanbanBoard({objectList, view, model, metadata, q = ''})
             <div className="overflow-x-auto pb-2 -mx-1.5 px-1.5">
                 <DndContext
                     sensors={sensors}
-                    collisionDetection={closestCorners}
+                    collisionDetection={collisionDetection}
                     onDragStart={handleDragStart}
                     onDragOver={handleDragOver}
                     onDragEnd={handleDragEnd}
                 >
-                    <div className="flex gap-2.5 items-start">
+                    <div className="flex gap-2.5 items-stretch">
                         {columns.map(([id, label], index) => (
                             <KanbanColumn
                                 key={id}
@@ -189,7 +198,9 @@ export default function KanbanBoard({objectList, view, model, metadata, q = ''})
                         ))}
                     </div>
 
-                    <DragOverlay>
+                    {/* The drop animation scrolls the card's new spot into view
+                        first, yanking a long board back to the top. */}
+                    <DragOverlay dropAnimation={null}>
                         {activeId && draggedItemData && (
                             <div className="ck-deal-card" style={{width: 280, opacity: 0.85}}>
                                 <p className="text-sm font-medium text-fg-1 truncate">

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Board (kanban) cards deep in a long column can be dragged straight across to
+  another column: every column now reaches the bottom of the board, so there
+  is somewhere to drop at any height. The page stays where it was after the
+  drop instead of jumping back up to the card's new spot, so several cards can
+  be moved in a row.
 - Records can be read and upserted by the ID an outside system gives them:
   `GET`, `PUT` and `PATCH /api/v1/<TYPE_ID>/external/<system>/<id>/`. A write updates the record
   linked to that ID (200), or creates one from the body and links it (201, with `Location`), so

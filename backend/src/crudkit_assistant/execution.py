@@ -11,7 +11,7 @@ from typing import Any
 from django.core.exceptions import PermissionDenied
 
 from crudkit.authorization import has_model_permission, require_object_permission
-from crudkit.field_access import for_ai
+from crudkit.field_access import for_ai, require_feed_add
 from crudkit_api import records
 from crudkit_api.services import create_note, create_object, patch_fields, revert_change_set, run_action
 
@@ -45,6 +45,7 @@ def execute_proposal(proposal, user, request=None) -> dict[str, Any]:
     if proposal.kind == proposal.Kind.PATCH:
         return patch_fields(instance, payload.get("fields") or {}, user, request)
     if proposal.kind == proposal.Kind.NOTE:
+        require_feed_add(user, instance)
         return create_note(instance, payload.get("body"), user)
     if proposal.kind == proposal.Kind.REVERT:
         result = revert_change_set(payload.get("change_set"), user)

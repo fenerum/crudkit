@@ -3,14 +3,16 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import TestCase
 from rest_framework.request import Request
 from rest_framework.test import APIClient, APIRequestFactory
 
 from crudkit.fields import DEFAULT_CURRENCY
-from crudkit.models import ExchangeRate, ExternalObject, FeedItem
+from crudkit.models import ChangeLog, ExchangeRate, ExternalObject, FeedItem, get_system_user
 from crudkit_api.serializers import GenericSerializer, _nested_relation_field, get_serializer
 from crudkit_api.views import GenericViewSet
+from tests.support import grant
 from tests.testapp.models import Customer, Ticket, Topic
 
 ROWS = 200
@@ -127,3 +129,64 @@ class GenericRelationListTest(TestCase):
         response = self.client.get("/api/v1/EXT/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.json()["results"]), 1)
+
+
+class ListQueriesTest(TestCase):
+    """What rows link to is read for all of them at once."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username="person", password="pw")
+        for model in (ChangeLog, Customer, Ticket):
+            grant(cls.user, model, "view")
+        cls.audit = {"created_by": cls.user, "updated_by": cls.user}
+        cls.add_rows(2)
+
+    @classmethod
+    def add_rows(cls, number):
+        for i in range(number):
+            # Every other customer is out of the person's sight.
+            owner = get_system_user() if i % 2 else cls.user
+            customer = Customer.objects.create(name=f"Customer {i}", owner=owner, **cls.audit)
+            ticket = Ticket.objects.create(subject=f"Ticket {i}", customer=customer, **cls.audit)
+            for record in (customer, ticket):
+                ChangeLog.objects.create(related_object=record, **cls.audit)
+
+    def list(self, type_id):
+        api = APIClient()
+        api.force_authenticate(User.objects.get(pk=self.user.pk))
+        queries = []
+
+        def count(execute, sql, *args):
+            queries.append(sql)
+            return execute(sql, *args)
+
+        with connection.execute_wrapper(count):
+            response = api.get(f"/api/v1/{type_id}/", {"page_size": 1000})
+        self.assertEqual(response.status_code, 200)
+        return response.json()["results"], len(queries)
+
+    def test_more_rows_take_no_more_queries(self):
+        def own_customers(user, queryset, action):
+            return queryset.filter(owner=user)
+
+        with mock.patch.object(Customer.CrudKitSettings, "get_authorized_queryset", own_customers, create=True):
+            before = {type_id: self.list(type_id)[1] for type_id in ("CHG", "TIC")}
+            self.add_rows(10)
+            for type_id in ("CHG", "TIC"):
+                self.assertEqual(self.list(type_id)[1], before[type_id], type_id)
+
+            # Right for each row, too.
+            for row in self.list("CHG")[0]:
+                self.assertEqual(row["related_object"], ChangeLog.objects.get(pk=row["id"]).related_object.pk)
+            for row in self.list("TIC")[0]:
+                customer = Customer.objects.get(pk=row["customer"]["id"])
+                self.assertEqual("name" in row["customer"], customer.owner == self.user)
+
+    def test_a_record_that_is_gone_is_no_link(self):
+        ticket = Ticket.objects.first()
+        ChangeLog.objects.filter(related_object_id=ticket.pk).delete()
+        entry = ChangeLog.objects.create(related_object=ticket, **self.audit)
+        ticket.delete()
+        row = next(row for row in self.list("CHG")[0] if row["id"] == entry.pk)
+        self.assertIsNone(row["related_object"])

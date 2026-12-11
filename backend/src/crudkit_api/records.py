@@ -534,12 +534,5 @@ def check_values(user, writable: dict, fields: dict) -> dict:
 
 def serialize(model, rows, depth: int, fields="__all__", user=None) -> list[dict]:
     """`rows` as the REST API shows them to `user` (leaving out the fields they may not see)."""
-    # One serializer for all rows, re-pointed per row: MoneyField reads the
-    # currency from `parent.instance`.
     context = {"user": user} if user is not None else {}
-    serializer = get_serializer(model, depth=depth, fields=fields)(context=context)
-    data = []
-    for obj in rows:
-        serializer.instance = obj
-        data.append(serializer.to_representation(obj))
-    return data
+    return get_serializer(model, depth=depth, fields=fields)(context=context).represent(rows)

@@ -7,6 +7,9 @@
   the cost of all of them, up to seconds per list and per live-update check. The rule now only
   follows the types the entries are really about, and checking one record only follows that
   record. Who sees what is unchanged.
+- Lists read the records their rows are about, and check who may view the records they link to, in
+  one query per type instead of one per row: change log entries, notes, external ids and work
+  logs, and lists with links to types with row rules. So do MCP `list_records` and `get_record`.
 
 ## 0.12.1 (2026-12-11)
 

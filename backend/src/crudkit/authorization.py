@@ -1,12 +1,11 @@
 from contextvars import ContextVar
 
-from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, Model, OuterRef, Q, QuerySet
 
 from crudkit.field_access import may_add_to_feed, may_read_feed
-from crudkit.utils import get_model_types
+from crudkit.utils import generic_foreign_keys, get_model_types
 
 
 def get_permission_action(method: str, view_action: str | None = None) -> str:
@@ -63,10 +62,6 @@ def viewable_type_ids(user) -> list[str]:
 _resolving: ContextVar[frozenset] = ContextVar("crudkit_resolving_entries", default=frozenset())
 
 
-def _is_about_records(model) -> bool:
-    return any(isinstance(field, GenericForeignKey) for field in model._meta.private_fields)
-
-
 def about_viewable_records(
     user, queryset: QuerySet, ct_field: str, id_field: str, feed_action: str | None = None
 ) -> QuerySet:
@@ -104,7 +99,7 @@ def about_viewable_records(
                 plain.append(content_type.pk)
                 continue
             records = model._default_manager.all()
-            if _is_about_records(model):
+            if generic_foreign_keys(model):
                 records = records.filter(pk__in=entries.filter(**{ct_field: content_type}).values(id_field))
             viewable = get_authorized_queryset(user, records, "view").values("pk")
             narrowed |= Q(**{ct_field: content_type, f"{id_field}__in": viewable})

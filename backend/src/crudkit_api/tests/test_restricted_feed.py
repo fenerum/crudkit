@@ -146,7 +146,8 @@ class RestrictedFeedReadTests(RestrictedFeedTestCase):
         self.assertEqual(set(about_viewable_records(colleague, queryset, *args, "view")), {self.ticket_note})
         reader = self.fresh(self.reader)
         self.assertEqual(set(about_viewable_records(reader, queryset, *args, "change")), {self.ticket_note})
-        with self.assertNumQueries(1):
+        # One for the types the entries are about, one for the entries.
+        with self.assertNumQueries(2):
             list(about_viewable_records(colleague, queryset, *args, "view"))
 
     def test_require_feed_add(self):

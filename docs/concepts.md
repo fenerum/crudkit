@@ -634,7 +634,9 @@ rule is those models' own `CrudKitSettings.get_authorized_queryset`, built on
 - a type with row rules (or that the person only sees through `owner_access`):
   those whose record is in that type's authorized queryset.
 
-It is one filter in the query, so pagination and counts stay right. An entry
+It is one filter in the query, so pagination and counts stay right. A query
+before it asks which types the entries are about, and only those types' rules
+are applied, so types with no entries cost nothing. An entry
 about no record, or about a record that was removed from the database when its
 type has row rules (there is no row left to apply them to), is for superusers
 only. Entries about a removed record of a type without row rules stay visible

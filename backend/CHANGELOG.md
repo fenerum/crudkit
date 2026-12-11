@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fix change log entries, notes, external ids and work logs (`CHG`, `FEI`, `EXT`, `WLG`) getting
+  slower with every type whose row rule calls `about_viewable_records`: each such type multiplied
+  the cost of all of them, up to seconds per list and per live-update check. The rule now only
+  follows the types the entries are really about, and checking one record only follows that
+  record. Who sees what is unchanged.
+
 ## 0.12.1 (2026-12-11)
 
 - Board (kanban) cards deep in a long column can be dragged straight across to

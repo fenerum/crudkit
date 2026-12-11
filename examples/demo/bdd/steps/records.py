@@ -6,6 +6,9 @@ actions, history, notes and live updates.
   `When Alice deletes "X"`, `When Alice is about to delete "X"`
 - `When she opens "Kindred" from the list`, `Then she is on the page of a new reading`,
   `Then she sees the link "X"`, `Then its status is "Finished"`, `Then the page is about "X"`
+- `Given Alice may not change or delete books`, `Given Alice may not see the published date of books`,
+  `Then she is offered|is not offered to edit it`, `Then she is not offered to delete any of them`,
+  `Then the books have no column for the published date`
 - `When Alice opens the books tab of "X"`, `When she adds a new one from the tab`
 - `When she creates the book "X" on the spot`, `Then only the form for the book is still open`
 - `When Alice runs "Mark finished" on "X" and confirms|but declines "<question>"`,
@@ -52,7 +55,7 @@ def filling_in_a_new_record(world, model):
 @when(phrase('{name:Actor} edits "{label:Q}"'))
 def edits(world, label):
     world.open(label)
-    world.banner.get_by_role("link", name=re.compile(r"^Edit")).click()
+    edit_button(world).click()
 
 
 @when(phrase('{name:Actor} is about to delete "{label:Q}"'))
@@ -65,6 +68,59 @@ def deletes(world, label):
     about_to_delete(world, label)
     world.page.get_by_role("button", name="Delete").click()
     expect(world.page).not_to_have_url(re.compile(r"/delete$"))
+
+
+# What someone may do and see
+
+
+def change_metadata(world, model, change):
+    """The demo's only person may do everything, so what someone with fewer
+    permissions is told about a record type is made up on its way to the app."""
+
+    def answer(route):
+        response = route.fetch()
+        metadata = response.json()
+        change(metadata)
+        route.fulfill(response=response, json=metadata)
+
+    world.page.route(f"**/api/v1/{model}/metadata/**", answer)
+
+
+@given(phrase("{name:Actor} may not change or delete {model:Model}"))
+def may_not_change_or_delete(world, model):
+    change_metadata(world, model, lambda metadata: metadata.update(can_change=False, can_delete=False))
+
+
+@given(phrase("{name:Actor} may not see the {field:Words} of {model:Model}"))
+def may_not_see(world, field, model):
+    name = world.api.field(model, field)["name"]
+    change_metadata(world, model, lambda metadata: metadata["fields"].pop(name))
+
+
+def edit_button(world):
+    return world.banner.get_by_role("link", name=re.compile(r"^Edit"))
+
+
+@then(phrase("{name:Actor} is offered to edit it"))
+def offered_to_edit(world):
+    expect(edit_button(world)).to_be_visible()
+
+
+@then(phrase("{name:Actor} is not offered to edit it"))
+def not_offered_to_edit(world):
+    expect(edit_button(world)).to_have_count(0)
+
+
+@then(phrase("{name:Actor} is not offered to delete any of them"))
+def not_offered_to_delete_rows(world):
+    expect(world.main.get_by_role("link", name="Delete")).to_have_count(0)
+
+
+@then(phrase("the {model:Model} have no column for the {field:Words}"))
+def no_column_for(world, field):
+    heading = re.compile(field.replace(" ", "[ _]"), re.IGNORECASE)
+    expect(world.main.locator(".ck-list-head").get_by_text(heading)).to_have_count(0)
+    expect(world.main.get_by_text("[undefined]")).to_have_count(0)
 
 
 # A record's page

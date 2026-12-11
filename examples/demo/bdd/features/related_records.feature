@@ -12,6 +12,18 @@ Feature: Related records
     Then she sees "The Left Hand of Darkness" and "The Dispossessed"
     But she does not see "Kindred"
 
+  Scenario: A column someone may not see is left out of the tab
+    Given Alice may not see the published date of books
+    When Alice opens the books tab of "Ursula K. Le Guin"
+    Then she sees "The Left Hand of Darkness" and "The Dispossessed"
+    And the books have no column for the published date
+
+  Scenario: Someone who may not delete books is not offered to on the tab
+    Given Alice may not change or delete books
+    When Alice opens the books tab of "Ursula K. Le Guin"
+    Then she sees "The Dispossessed"
+    But she is not offered to delete any of them
+
   Scenario: A book added from the tab already has its author filled in
     Given an author "Debut author"
     When Alice opens the books tab of "Debut author"

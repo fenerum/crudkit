@@ -18,6 +18,8 @@ export default function InlineList({ fields, model, metadata, parent_object_id, 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(() => getStoredPageSize('inline') ?? DEFAULT_INLINE_PAGE_SIZE);
   const client = new CrudKitAPIClient();
+  // The metadata leaves out the fields this person may not see.
+  const columns = fields.filter((field) => metadata.fields[field]);
 
   const listQuery = useQuery({
     queryKey: ['inline-list', model, parent_object_id, currentPage, pageSize],
@@ -91,13 +93,13 @@ export default function InlineList({ fields, model, metadata, parent_object_id, 
             <span className="sr-only">Select</span>
           </div>
           <div className="ck-lh-c" style={{ flex: '0 0 80px' }}>ID</div>
-          {fields.map((field, i) => (
+          {columns.map((field, i) => (
             <div
               key={field}
               className={`ck-lh-c${isNumericField(metadata.fields[field]) ? ' ck-num' : ''}`}
               style={{ flex: i === 0 ? '2 1 0' : '1 1 0' }}
             >
-              {metadata.fields[field]?.verbose_name || field}
+              {metadata.fields[field].verbose_name}
             </div>
           ))}
           <div className="ck-lh-c" style={{ flex: '0 0 28px' }}>
@@ -147,7 +149,7 @@ export default function InlineList({ fields, model, metadata, parent_object_id, 
                   >
                     {object.id}
                   </Link>
-                  {fields.map((field, i) => (
+                  {columns.map((field, i) => (
                     <div
                       key={field}
                       className={`ck-lh-c${isNumericField(metadata.fields[field]) ? ' ck-num' : ''}`}
@@ -157,20 +159,22 @@ export default function InlineList({ fields, model, metadata, parent_object_id, 
                     </div>
                   ))}
                   <div className="ck-lh-c justify-end" style={{ flex: '0 0 28px' }}>
-                    <Link
-                      to={url(object.id, 'delete')}
-                      className="ck-icon-btn ck-icon-btn-sm"
-                      style={{ color: 'var(--danger)' }}
-                      aria-label="Delete"
-                    >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="3 6 5 6 21 6" />
-                        <path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6" />
-                        <path d="M10 11v6" />
-                        <path d="M14 11v6" />
-                        <path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
-                      </svg>
-                    </Link>
+                    {metadata.can_delete && (
+                      <Link
+                        to={url(object.id, 'delete')}
+                        className="ck-icon-btn ck-icon-btn-sm"
+                        style={{ color: 'var(--danger)' }}
+                        aria-label="Delete"
+                      >
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6" />
+                          <path d="M10 11v6" />
+                          <path d="M14 11v6" />
+                          <path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
+                        </svg>
+                      </Link>
+                    )}
                   </div>
                 </div>
               );

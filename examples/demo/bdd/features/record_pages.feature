@@ -22,3 +22,14 @@ Feature: Record pages
     Given a reading "Weekend read"
     When Alice opens "Weekend read"
     Then its status is "To read"
+
+  Scenario: Someone who may change and delete a record is offered to
+    When Alice opens the actions menu of "Octavia E. Butler"
+    Then she is offered to edit it
+    And the menu offers "Delete"
+
+  Scenario: Someone who may only look at a record is not offered to change or delete it
+    Given Alice may not change or delete authors
+    When Alice opens the actions menu of "Octavia E. Butler"
+    Then she is not offered to edit it
+    And the menu does not offer "Delete"

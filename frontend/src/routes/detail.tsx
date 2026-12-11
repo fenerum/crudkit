@@ -311,7 +311,7 @@ export default function Detail() {
   const currentUrl = useMemo(() => `/${id}`, [id]);
 
   useHotkeys('e', () => {
-    if (id && !objectQuery.data?.deleted) navigate(url(id, 'edit', { next: currentUrl }));
+    if (id && metadata?.can_change && !objectQuery.data?.deleted) navigate(url(id, 'edit', { next: currentUrl }));
   });
 
   const actionMutation = useMutation({
@@ -418,7 +418,7 @@ export default function Detail() {
       icon: 'history',
       onSelect: () => navigate(`${currentUrl}?tab=history`),
     });
-    if (!object.deleted) {
+    if (metadata.can_delete && !object.deleted) {
       items.push({
         label: 'Delete',
         icon: 'trash-2',
@@ -451,7 +451,7 @@ export default function Detail() {
       id={id}
       tools={tools}
       right={<OverflowMenu items={overflowItems} size="sm" />}
-      primary={object.deleted ? null : (
+      primary={metadata.can_change && !object.deleted && (
         <Link to={url(object.id, 'edit', { next: currentUrl })} className="ck-btn ck-btn-primary ck-btn-sm">
           <Icon name="edit-3" size={12} color="currentColor" />
           Edit

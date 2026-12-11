@@ -17,6 +17,9 @@
 - Work logs follow `restricted_feed`, as notes do: the time tracked on a record is hidden from
   people who may not see its activity, and starting a timer on it is refused for those who may
   not add to it.
+- A record page's related tables leave out the columns the person may not see, instead of showing
+  the field's raw name and `[undefined]`. The Edit button, Delete in the actions menu and the
+  tables' delete icons are only there for people who may change or delete that type.
 
 ## 0.12.1 (2026-12-11)
 

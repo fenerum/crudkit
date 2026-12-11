@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- Fix change log entries, notes, external ids and work logs (`CHG`, `FEI`, `EXT`, `WLG`) getting
+  slower with every type whose row rule calls `about_viewable_records`: each such type multiplied
+  the cost of all of them, up to seconds per list and per live-update check. The rule now only
+  follows the types the entries are really about, and checking one record only follows that
+  record. Who sees what is unchanged.
+- Lists read the records their rows are about, and check who may view the records they link to, in
+  one query per type instead of one per row: change log entries, notes, external ids and work
+  logs, and lists with links to types with row rules. So do MCP `list_records` and `get_record`.
+- New `crudkit_api.testing.PerformanceChecks`: a project that adds
+  `class PerformanceTests(PerformanceChecks, TestCase): pass` to its tests finds out when one of its
+  record types makes a list, record, live update, search or MCP read slow. CrudKit runs the same
+  checks on itself in CI.
+- Work logs follow `restricted_feed`, as notes do: the time tracked on a record is hidden from
+  people who may not see its activity, and starting a timer on it is refused for those who may
+  not add to it.
+- A record page's related tables leave out the columns the person may not see, instead of showing
+  the field's raw name and `[undefined]`. The Edit button, Delete in the actions menu and the
+  tables' delete icons are only there for people who may change or delete that type.
+
 ## 0.12.1 (2026-12-11)
 
 - Board (kanban) cards deep in a long column can be dragged straight across to

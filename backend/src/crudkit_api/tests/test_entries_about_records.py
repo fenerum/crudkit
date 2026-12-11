@@ -9,9 +9,9 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from crudkit.authorization import about_viewable_records
+from crudkit.authorization import about_viewable_records, has_object_permission
 from crudkit.field_access import Restrict
-from crudkit.models import ChangeLog, ExternalObject, FeedItem, WorkLog
+from crudkit.models import ChangeLog, ExternalObject, FeedItem, WorkLog, parse_ck_id
 from tests.support import grant
 from tests.testapp.models import Customer, Ticket
 
@@ -128,3 +128,103 @@ class EntriesAboutRecordsTests(TestCase):
             listed = self.listed("CHG")
         self.assertIn(about_notes[self.acme.pk], listed)
         self.assertNotIn(about_notes[self.globex.pk], listed)
+
+
+ENTRY_FIELDS = {
+    ChangeLog: "related_object",
+    ExternalObject: "related_object",
+    FeedItem: "parent_object",
+    WorkLog: "related_object",
+}
+
+
+class EntriesAboutEntriesTests(TestCase):
+    """Entries about entries: a change to a note on a work log on a customer."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = User.objects.create_superuser(username="admin", password="pw")
+        cls.person = User.objects.create_user(username="person", password="pw")
+        grant(cls.person, Customer, "view")
+        for model in ENTRY_FIELDS:
+            grant(cls.person, model, "view")
+        audit = {"created_by": cls.admin, "updated_by": cls.admin}
+        acme = Customer.objects.create(name="Acme", **audit)
+        globex = Customer.objects.create(name="Globex", **audit)
+        ticket = Ticket.objects.create(subject="Broken", **audit)
+        cls.external_ids = 0
+
+        # Every chain of up to three entries: about each record, about those entries, and so on.
+        cls.entries = []
+        about = [acme, globex, ticket]
+        for _ in range(3):
+            about = [cls.make(model, target) for target in about for model in ENTRY_FIELDS]
+            cls.entries += about
+
+        # A note and a change that are about each other.
+        note = cls.make(FeedItem, acme)
+        change = cls.make(ChangeLog, note)
+        note.parent_object = change
+        note.save()
+        cls.entries += [note, change]
+
+    @classmethod
+    def make(cls, model, target):
+        values = {}
+        if model is ExternalObject:
+            cls.external_ids += 1
+            values = {"system_name": "hubspot", "system_id": str(cls.external_ids)}
+        elif model is WorkLog:
+            values = {"end_at": timezone.now()}
+        return model.objects.create(
+            **{ENTRY_FIELDS[model]: target}, **values, created_by=cls.admin, updated_by=cls.admin
+        )
+
+    def may_view(self, entry):
+        """The rule, one row at a time: follow the chain to a record the person
+        may view, without passing the same type of entry twice."""
+        passed = set()
+        while type(entry) in ENTRY_FIELDS:
+            if type(entry) in passed:
+                return False
+            passed.add(type(entry))
+            entry = getattr(entry, ENTRY_FIELDS[type(entry)])
+        return isinstance(entry, Customer) and entry.name == "Acme"
+
+    def assert_only_viewable(self):
+        for model in ENTRY_FIELDS:
+            with self.subTest(model.__name__):
+                expected = {entry.pk for entry in self.entries if type(entry) is model and self.may_view(entry)}
+                self.assertTrue(expected)
+                listed = model.CrudKitSettings.get_authorized_queryset(self.person, model.objects.all(), "view")
+                self.assertEqual({entry.pk for entry in listed}, expected)
+        for entry in self.entries[::7] + self.entries[-2:]:
+            with self.subTest(str(entry.pk)):
+                self.assertEqual(has_object_permission(self.person, entry), self.may_view(entry))
+
+    def test_they_follow_the_record_at_the_end(self):
+        with mock.patch.object(Customer.CrudKitSettings, "get_authorized_queryset", only_acme, create=True):
+            self.assert_only_viewable()
+
+    def test_a_rule_that_ignores_the_queryset_it_is_given_shows_no_more(self):
+        def ignores_its_queryset(user, queryset, action):
+            return Customer.objects.filter(name="Acme")
+
+        with mock.patch.object(Customer.CrudKitSettings, "get_authorized_queryset", ignores_its_queryset, create=True):
+            self.assert_only_viewable()
+            acme, globex = Customer.objects.order_by("name")
+            self.assertTrue(has_object_permission(self.person, acme))
+            self.assertFalse(has_object_permission(self.person, globex))
+
+    def test_checking_one_entry_only_follows_what_it_is_about(self):
+        entry = next(entry for entry in self.entries if type(entry) is ChangeLog and self.may_view(entry))
+        with mock.patch.object(Customer.CrudKitSettings, "get_authorized_queryset", only_acme, create=True):
+            one = ChangeLog.objects.filter(pk=parse_ck_id(entry.pk)[1])
+            sql = str(ChangeLog.CrudKitSettings.get_authorized_queryset(self.person, one, "view").query)
+        self.assertIn("testapp_customer", sql)
+        self.assertFalse("crudkit_feeditem" in sql)  # assertNotIn would print all the SQL
+
+    def test_no_entries(self):
+        self.assertFalse(
+            ChangeLog.CrudKitSettings.get_authorized_queryset(self.person, ChangeLog.objects.none(), "view").exists()
+        )

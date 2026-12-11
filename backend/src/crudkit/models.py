@@ -22,7 +22,7 @@ from crudkit import audit
 from crudkit.authorization import about_viewable_records, all_rows, viewable_type_ids
 from crudkit.field_access import ai_excluded_fields
 from crudkit.fields import DEFAULT_CURRENCY, CurrencyField, IconField, ModelField
-from crudkit.utils import get_model_types, get_system_user
+from crudkit.utils import generic_foreign_keys, get_model_types, get_system_user
 
 
 def get_ck_id(type_id, pk):
@@ -42,9 +42,31 @@ def get_generic_foreign_keys():
         (model, field)
         for model in apps.get_models()
         if not model._meta.proxy
-        for field in model._meta.private_fields
-        if isinstance(field, GenericForeignKey)
+        for field in generic_foreign_keys(model)
     ]
+
+
+def load_generic_relations(rows: list, names) -> None:
+    """Read what the generic foreign keys `names` of `rows` point at: one query
+    per type, rather than one per row. `prefetch_related` can't: it doesn't match
+    CK-ID primary keys to the stored numbers."""
+    for field in generic_foreign_keys(type(rows[0])) if rows else []:
+        if field.name not in names:
+            continue
+        content_type_id = field.model._meta.get_field(field.ct_field).attname
+        numbers: dict[int, set] = {}
+        for row in rows:
+            if getattr(row, content_type_id) is not None and getattr(row, field.fk_field) is not None:
+                numbers.setdefault(getattr(row, content_type_id), set()).add(getattr(row, field.fk_field))
+        for pk, wanted in numbers.items():
+            model = ContentType.objects.get_for_id(pk).model_class()
+            if model is None:
+                continue
+            found = {record.pk: record for record in model._base_manager.filter(pk__in=wanted)}
+            for row in rows:
+                if getattr(row, content_type_id) == pk:
+                    number = getattr(row, field.fk_field)
+                    field.set_cached_value(row, found.get(model._meta.pk.to_python(number)))
 
 
 def parse_ck_id(ck_id: str) -> tuple[str, int]:
@@ -472,7 +494,7 @@ class BaseCrudKitModel(models.Model):
         # (Restrict.view), each guarded by a Django permission, e.g.
         # {"special_terms": Restrict.edit}. See crudkit.field_access.
         restricted_fields = {}
-        # The record's activity (notes and feed entries) only some people may
+        # The record's activity (notes, feed entries and work logs) only some people may
         # add to (Restrict.edit) or even read (Restrict.view), guarded by
         # `<app>.change_<model>_feed` and `<app>.view_<model>_feed`. See
         # crudkit.field_access.
@@ -902,7 +924,7 @@ class FeedItem(BaseCrudKitModel):
 
 def about_related_records(user, queryset, action):
     """Row rule of entries about a `related_object` (change log entries, external
-    IDs, work logs): visible to those who may view that record."""
+    IDs): visible to those who may view that record."""
     return about_viewable_records(user, queryset, "related_content_type", "related_object_id")
 
 
@@ -1167,7 +1189,11 @@ class WorkLog(BaseCrudKitModel):
     class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
         allowed_prefills = ["related_content_type", "related_object_id"]
         search_fields = []
-        get_authorized_queryset = staticmethod(about_related_records)
+
+        @staticmethod
+        def get_authorized_queryset(user, queryset, action):
+            # Part of the record's activity, as notes are.
+            return about_viewable_records(user, queryset, "related_content_type", "related_object_id", action)
 
 
 class ExchangeRate(BaseCrudKitModel):

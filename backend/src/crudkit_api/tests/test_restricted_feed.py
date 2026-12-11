@@ -2,17 +2,19 @@
 people may read or add to, while the record itself stays visible."""
 
 from unittest import mock
+from urllib.parse import urlencode
 
 from django.contrib.auth.models import Permission, User
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from crudkit.authorization import about_viewable_records, has_object_permission
 from crudkit.checks import check_restricted_feed
 from crudkit.field_access import Restrict, create_field_permissions, feed_access, require_feed_add
-from crudkit.models import ChangeLog, ExternalObject, FeedItem
+from crudkit.models import ChangeLog, ExternalObject, FeedItem, WorkLog
 from crudkit_api import records, services
 from crudkit_mcp.tools import _add_note
 from tests.support import grant
@@ -45,6 +47,7 @@ class RestrictedFeedTestCase(TestCase):
             grant(user, Ticket, "view")
             grant(user, FeedItem, "view", "add", "change", "delete")
             grant(user, ChangeLog, "view")
+            grant(user, WorkLog, "view", "add", "change")
             grant(user, Call, "view", "add")
 
     def setUp(self):
@@ -146,7 +149,8 @@ class RestrictedFeedReadTests(RestrictedFeedTestCase):
         self.assertEqual(set(about_viewable_records(colleague, queryset, *args, "view")), {self.ticket_note})
         reader = self.fresh(self.reader)
         self.assertEqual(set(about_viewable_records(reader, queryset, *args, "change")), {self.ticket_note})
-        with self.assertNumQueries(1):
+        # One for the types the entries are about, one for the entries.
+        with self.assertNumQueries(2):
             list(about_viewable_records(colleague, queryset, *args, "view"))
 
     def test_require_feed_add(self):
@@ -204,6 +208,61 @@ class RestrictedFeedWriteTests(RestrictedFeedTestCase):
             with self.subTest(propose=propose), self.assertRaises(PermissionDenied):
                 _add_note(self.fresh(self.reader), {"id": self.acme.id, "body": "Sneaky"}, propose=propose)
         self.assertEqual(_add_note(self.fresh(self.hr), {"id": self.acme.id, "body": "Fine"})["kind"], "note")
+
+
+class RestrictedWorkLogTests(RestrictedFeedTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        audit = {"created_by": cls.admin, "updated_by": cls.admin}
+        cls.work_log = WorkLog.objects.create(related_object=cls.acme, end_at=timezone.now(), **audit)
+        cls.ticket_work_log = WorkLog.objects.create(related_object=cls.ticket, end_at=timezone.now(), **audit)
+        related = {"related_content_type": ContentType.objects.get_for_model(WorkLog)}
+        cls.change = ChangeLog.objects.create(**related, related_object_id=cls.work_log.pk, **audit)
+
+    def start(self, user, payload, **params):
+        self.api.force_authenticate(user)
+        return self.api.post(f"/api/v1/WLG/?{urlencode(params)}", payload, format="json")
+
+    def test_view_restriction_hides_work_logs(self):
+        self.assertEqual(self.listed(self.colleague, "WLG"), {self.ticket_work_log.pk})
+        self.assertNotIn(self.change.pk, self.listed(self.colleague, "CHG"))
+        for user in (self.reader, self.hr, self.admin):
+            with self.subTest(user.username):
+                self.assertEqual(self.listed(user, "WLG"), {self.work_log.pk, self.ticket_work_log.pk})
+        self.assertIn(self.change.pk, self.listed(self.reader, "CHG"))
+
+    def test_edit_restriction_lets_everyone_read(self):
+        with mock.patch.object(Customer.CrudKitSettings, "restricted_feed", Restrict.edit):
+            self.assertEqual(self.listed(self.colleague, "WLG"), {self.work_log.pk, self.ticket_work_log.pk})
+
+    def test_starting_the_timer_needs_the_change_permission(self):
+        for level in Restrict:
+            for user in (self.colleague, self.reader):
+                with (
+                    self.subTest(level=level, user=user.username),
+                    mock.patch.object(Customer.CrudKitSettings, "restricted_feed", level),
+                ):
+                    self.assertEqual(self.start(user, {"related_object": self.acme.id}).status_code, 403)
+        self.assertEqual(self.start(self.colleague, {"related_object": self.ticket.id}).status_code, 201)
+        self.assertEqual(self.start(self.hr, {"related_object": self.acme.id}).status_code, 201)
+
+    def test_a_record_named_in_the_url_is_checked_too(self):
+        customers = ContentType.objects.get_for_model(Customer).pk
+        acme = {"related_content_type": customers, "related_object_id": self.acme.pk}
+        self.assertEqual(self.start(self.reader, {}, **acme).status_code, 403)
+        # The record in the body is the one that counts.
+        self.assertEqual(self.start(self.reader, {"related_object": self.ticket.id}, **acme).status_code, 201)
+        self.assertEqual(self.start(self.hr, {}, **acme).status_code, 201)
+
+    def test_changing_a_work_log_needs_the_change_permission(self):
+        self.api.force_authenticate(self.reader)
+        patch = {"notes": "Edited"}
+        self.assertEqual(self.api.patch(f"/api/v1/WLG/{self.work_log.pk}/", patch, format="json").status_code, 404)
+        move = {"related_object": self.acme.id}
+        url = f"/api/v1/WLG/{self.ticket_work_log.pk}/"
+        self.assertEqual(self.api.patch(url, move, format="json").status_code, 403)
+        self.assertEqual(self.api.patch(url, patch, format="json").status_code, 200)
 
 
 class RestrictedFeedMetadataTests(RestrictedFeedTestCase):

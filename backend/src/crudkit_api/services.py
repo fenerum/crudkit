@@ -35,6 +35,7 @@ from crudkit.models import (
     ck_id_regex,
     field_value,
     get_accepted_type_ids,
+    load_generic_relations,
     parse_ck_id,
     same_value,
 )
@@ -116,9 +117,8 @@ def get_feed(instance, limit: int = 20, user=None) -> list[dict[str, Any]]:
     qs = FeedItem.objects.filter(parent_content_type=ct, parent_object_id=instance.pk, deleted=False)
     if user is not None:
         qs = FeedItem.CrudKitSettings.get_authorized_queryset(user, qs, "view")
-    # Not prefetch_related("related_object"): it can't match CK-ID primary keys to
-    # the stored numbers, so each related record is read on its own.
-    qs = qs.order_by("-created_at")[:limit]
+    entries = list(qs.select_related("created_by", "related_content_type").order_by("-created_at")[:limit])
+    load_generic_relations(entries, ["related_object"])
     return [
         {
             "at": fei.created_at.isoformat(),
@@ -127,7 +127,7 @@ def get_feed(instance, limit: int = 20, user=None) -> list[dict[str, Any]]:
             "related_model": fei.related_content_type.model if fei.related_content_type_id else None,
             "related_id": str(fei.related_object_id) if fei.related_object_id else None,
         }
-        for fei in qs
+        for fei in entries
         if not getattr(fei.related_object, "deleted", False)
     ]
 
@@ -151,9 +151,11 @@ def get_changelog(instance, limit: int = 20, user=None) -> list[dict[str, Any]]:
     fields they may not see are left out."""
     hidden = hidden_fields(user, instance.__class__)
     ct = ContentType.objects.get_for_model(instance.__class__)
-    qs = ChangeLog.objects.filter(related_content_type=ct, related_object_id=instance.pk).order_by("-updated_at")[
-        :limit
-    ]
+    qs = (
+        ChangeLog.objects.filter(related_content_type=ct, related_object_id=instance.pk)
+        .select_related("updated_by")
+        .order_by("-updated_at")[:limit]
+    )
     return [
         {
             "at": cl.updated_at.isoformat(),

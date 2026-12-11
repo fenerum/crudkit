@@ -1,6 +1,7 @@
 import copy
 import functools
 import mimetypes
+from typing import Any
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist
@@ -11,7 +12,7 @@ from rest_framework import serializers
 from rest_framework.fields import CharField, FileField
 
 from crudkit import dependencies
-from crudkit.authorization import get_authorized_queryset, has_model_permission, has_object_permission, narrows_rows
+from crudkit.authorization import get_authorized_queryset, has_model_permission, narrows_rows
 from crudkit.field_access import EDIT, field_access, hidden_fields, require_feed_add, visible_changes
 from crudkit.fields import DEFAULT_CURRENCY
 from crudkit.fields import MoneyField as CrudKitMoneyField
@@ -21,8 +22,10 @@ from crudkit.models import (
     CrudKitIDField,
     CrudKitPositiveIntegerField,
     FeedItem,
+    WorkLog,
     field_value,
     get_ck_id,
+    load_generic_relations,
     parse_ck_id,
     same_value,
 )
@@ -228,15 +231,7 @@ class MoneyFieldSerializer(serializers.Field):
 
         # Find the current object that owns this money field
         if hasattr(self.parent, "instance"):
-            # Single object case
-            if not isinstance(self.parent.instance, list):
-                instance = self.parent.instance
-            # List case - try to find the current object
-            elif isinstance(self.parent.instance, list) and hasattr(
-                self.context["request"], "_current_object_for_serialization"
-            ):
-                # Get the current object from a context we'll set in the view
-                instance = self.context["request"]._current_object_for_serialization
+            instance = self.parent.instance
 
         # If we have an instance, get the appropriate currency
         if instance:
@@ -366,6 +361,11 @@ def context_user(context):
     return getattr(request, "user", None) if request is not None else None
 
 
+GENERIC_RELATIONS = ("parent_object", "related_object", "target")
+# What is part of a record's activity, and its link to that record.
+ACTIVITY = {FeedItem: "parent_object", WorkLog: "related_object"}
+
+
 class GenericSerializer(serializers.ModelSerializer):
     serializer_field_mapping = _serializer_field_mapping
 
@@ -374,7 +374,7 @@ class GenericSerializer(serializers.ModelSerializer):
         # TODO: Look up all generic relations dynamically
         # Resolved via _meta: on Django >= 6, class-level access to a
         # GenericForeignKey returns a descriptor without `blank`.
-        for gfk_name in ("parent_object", "related_object", "target"):
+        for gfk_name in GENERIC_RELATIONS:
             if hasattr(self.Meta.model, gfk_name):
                 try:
                     gfk = self.Meta.model._meta.get_field(gfk_name)
@@ -417,6 +417,23 @@ class GenericSerializer(serializers.ModelSerializer):
         for field_name in set(to_be_removed):
             del self.fields[field_name]
 
+    def represent(self, rows) -> list[dict]:
+        """Each of `rows` as `to_representation` gives it. One serializer for all
+        of them, as building its fields per row is expensive, and what they link
+        to is read for all of them at once."""
+        rows = list(rows)
+        # The label may name the record a row is about, shown or not.
+        load_generic_relations(rows, GENERIC_RELATIONS if "label" in self.fields else self.fields)
+        for name, field in self.fields.items():
+            if isinstance(field, RelatedRecordField):
+                field.check_viewable([value for row in rows if (value := getattr(row, name)) is not None])
+        data = []
+        for row in rows:
+            # MoneyField and CK-ID fields read the row they are of from here.
+            self.instance = row
+            data.append(self.to_representation(row))
+        return data
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
         initial = self.initial_data if isinstance(getattr(self, "initial_data", None), dict) else {}
@@ -434,8 +451,9 @@ class GenericSerializer(serializers.ModelSerializer):
                     errors[name] = FIELD_NOT_EDITABLE
         if errors:
             raise serializers.ValidationError(errors)
-        if issubclass(self.Meta.model, FeedItem) and "parent_object" in attrs:
-            require_feed_add(context_user(self.context), attrs["parent_object"])
+        for model, link in ACTIVITY.items():
+            if issubclass(self.Meta.model, model) and link in attrs:
+                require_feed_add(context_user(self.context), attrs[link])
         return attrs
 
     def _validate_model(self, instance):
@@ -452,6 +470,9 @@ class GenericSerializer(serializers.ModelSerializer):
         instance = getattr(self, "initial_instance", None) or self.Meta.model()
         for field, value in validated_data.items():
             setattr(instance, field, value)
+        if isinstance(instance, WorkLog):
+            # `validate` doesn't see a record that came from the URL (`allowed_prefills`).
+            require_feed_add(context_user(self.context), instance.related_object)
         self._validate_model(instance)
         instance.save()
 
@@ -508,6 +529,36 @@ class GenericSerializer(serializers.ModelSerializer):
         return _nested_relation_field(relation_info.related_model, nested_depth), kwargs
 
 
+class RelatedRecordField(serializers.Field):
+    """A record another one links to, if the person may view it."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._viewable: dict[Any, bool] = {}
+
+    def check_viewable(self, values) -> None:
+        """Find out which of `values`, records of one type, the person may view:
+        one query for all of them, and only for a type with row rules."""
+        new = {value.pk: value for value in values if value.pk not in self._viewable}
+        user = context_user(self.context)
+        if not new:
+            return
+        model = type(next(iter(new.values())))
+        viewable = new.keys()
+        if user is not None and issubclass(model, BaseCrudKitModel):
+            if not has_model_permission(user, model, "view"):
+                viewable = set()
+            elif narrows_rows(user, model):
+                # Filtered before and after the row rule, as in `has_object_permission`.
+                linked = get_authorized_queryset(user, model._default_manager.filter(pk__in=new), "view")
+                viewable = set(linked.filter(pk__in=new).values_list("pk", flat=True))
+        self._viewable.update({pk: pk in viewable for pk in new})
+
+    def may_view(self, value) -> bool:
+        self.check_viewable([value])
+        return self._viewable[value.pk]
+
+
 @functools.cache
 def _nested_relation_field(related_model, nested_depth):
     """
@@ -523,11 +574,11 @@ def _nested_relation_field(related_model, nested_depth):
             depth = nested_depth - 1
             fields = "__all__"
 
-    class RelatedField(serializers.Field):
+    class RelatedField(RelatedRecordField):
         def to_representation(self, value):
             # A record the person may not view is only its ID, so a link can't
             # reveal it (its permission and row rules decide, as when opening it).
-            if not self._may_view(value):
+            if not self.may_view(value):
                 return {"id": ck_id_of(value)}
             # Reuse one nested serializer per field; building its fields per value is expensive.
             # .instance must be set since MoneyField/CrudKitIDField serializers read parent.instance.
@@ -535,21 +586,6 @@ def _nested_relation_field(related_model, nested_depth):
                 self._nested = NestedSerializer(context=self.context)
             self._nested.instance = value
             return self._nested.to_representation(value)
-
-        def _may_view(self, value) -> bool:
-            user = context_user(self.context)
-            if user is None or not isinstance(value, BaseCrudKitModel):
-                return True
-            model = type(value)
-            if not has_model_permission(user, model, "view"):
-                return False
-            if not narrows_rows(user, model):
-                return True
-            # One query per related record, and only for types with row rules.
-            seen = self.__dict__.setdefault("_viewable", {})
-            if value.pk not in seen:
-                seen[value.pk] = has_object_permission(user, value)
-            return seen[value.pk]
 
         def to_internal_value(self, data):
             if data in (None, ""):

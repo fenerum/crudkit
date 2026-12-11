@@ -496,10 +496,10 @@ that groups or plots by a hidden field opens as a plain list.
 
 ### Restricted activity
 
-A record's activity (its notes and feed entries such as logged calls) can be
-restricted like one more field, while the record stays visible to everyone who
-may see it. A company directory, say, lists every employee, but HR's notes on
-an employee are for HR:
+A record's activity (its notes, feed entries such as logged calls, and the time
+tracked on it) can be restricted like one more field, while the record stays
+visible to everyone who may see it. A company directory, say, lists every
+employee, but HR's notes on an employee are for HR:
 
 ```python
 class Employee(BaseCrudKitModel):
@@ -510,7 +510,7 @@ class Employee(BaseCrudKitModel):
 - `Restrict.edit`: everyone who may see the record reads its activity. Adding
   to it needs `hr.change_employee_feed`.
 - `Restrict.view`: reading it also needs `hr.view_employee_feed` (or the change
-  permission). Everyone else sees no notes or entries on it at all.
+  permission). Everyone else sees no notes, entries or work logs on it at all.
 - `None` (the default): open, as before.
 
 `migrate` creates the permissions with the field permissions, and the same
@@ -518,16 +518,16 @@ class Employee(BaseCrudKitModel):
 `crudkit.E007` reports a value other than `Restrict.edit`, `Restrict.view` or
 `None`.
 
-The rule sits in `FeedItem`'s authorized queryset, so everything that reads
-notes follows from one condition in the query: the record's feed, the list of
-feed items and so the Inbox, MCP `get_record`'s `feed`, the assistant's
-`get_feed`, change log entries about notes and realtime hints. Changing or
-deleting a note on a restricted activity, and so undoing one, needs the change
+The rule sits in the authorized querysets of `FeedItem` and `WorkLog`, so
+everything that reads notes and work logs follows from one condition in the
+query: the record's feed, the list of feed items and so the Inbox, MCP
+`get_record`'s `feed`, the assistant's `get_feed`, change log entries about
+notes and realtime hints. Changing or deleting a note or work log on a
+restricted activity, and so undoing one or stopping a timer, needs the change
 permission too. Adding is refused without it everywhere: a note through
 `POST /api/v1/FEI/` (also moving one there, with a bulk edit too), a feed entry
-through
-`?from_object=`, MCP `add_note` and the assistant's `propose_create_note`
-(checked again when a proposal is confirmed). Merging moves notes between two
+through `?from_object=`, a timer started on the record, MCP `add_note` and the
+assistant's `propose_create_note` (checked again when a proposal is confirmed). Merging moves notes between two
 records of the same type, so they keep the same restriction. The metadata of
 the type tells the person whether they may read its activity
 (`can_view_feed`) and add notes to it (`can_add_notes`), and `feed_entries`
@@ -634,15 +634,52 @@ rule is those models' own `CrudKitSettings.get_authorized_queryset`, built on
 - a type with row rules (or that the person only sees through `owner_access`):
   those whose record is in that type's authorized queryset.
 
-It is one filter in the query, so pagination and counts stay right. An entry
+Notes and work logs also follow the record's
+[restricted activity](#restricted-activity).
+
+It is one filter in the query, so pagination and counts stay right. A query
+before it asks which types the entries are about, and only those types' rules
+are applied, so types with no entries cost nothing. An entry
 about no record, or about a record that was removed from the database when its
 type has row rules (there is no row left to apply them to), is for superusers
 only. Entries about a removed record of a type without row rules stay visible
 to whoever may view that type, as the record would be. A change log entry about
-a note follows the note's record, including its
-[restricted activity](#restricted-activity). The list and detail of change log entries also
-leave the fields the person may not see out of `field_changes`, as the History
+a note or work log follows that one's record, including its restricted
+activity. The list and detail of change log entries also leave the fields the person may not see out of `field_changes`, as the History
 tab does.
+
+## Performance checks
+
+A row rule runs on nearly every request, and one that is slow with a project's
+own types is easy to miss. One test class checks them:
+
+```python
+from django.test import TestCase
+
+from crudkit_api.testing import PerformanceChecks
+
+
+class PerformanceTests(PerformanceChecks, TestCase):
+    pass
+```
+
+It makes sample rows of every record type, opens each type's list, record,
+metadata, live-update check and MCP reads, as well as search, the dashboard, a
+feed and the timer, and prints what they cost. It fails when a view takes too
+many queries, has too many `SELECT`s in one query, takes seconds, or takes more
+queries with more rows. It looks as two people, one with every permission and one
+with only the standard ones, so that row rules apply.
+
+Nothing needs setting up, but a project can override:
+
+- `sample_values`, for fields whose values can't be made up (a check constraint,
+  say): `{"crm.Task": {"priority": 1}}`. The table names the types it could make
+  no rows of; they are still opened, empty.
+- `make_people`, when row rules need more than permissions, e.g. a manager.
+- `limits`, by view or kind of view: `{"list TSK": Limit(queries=40, selects=20, seconds=2)}`.
+- `views`, to add its own: `{**super().views(), "report": lambda user, index: ...}`.
+
+Sample rows are made with `bulk_create`, so no `save()` or signal runs for them.
 
 ## Importing from a spreadsheet
 

@@ -2,6 +2,7 @@ import uuid
 
 from django.apps import apps
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.fields import GenericForeignKey
 from django.utils import timezone
 from django.utils.deconstruct import deconstructible
 
@@ -9,6 +10,10 @@ from django.utils.deconstruct import deconstructible
 def get_model_types():
     app_models = apps.get_models()
     return {mdl.TYPE_ID: mdl for mdl in app_models if getattr(mdl, "TYPE_ID", False)}
+
+
+def generic_foreign_keys(model) -> list[GenericForeignKey]:
+    return [field for field in model._meta.private_fields if isinstance(field, GenericForeignKey)]
 
 
 def get_system_user():

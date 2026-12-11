@@ -184,15 +184,7 @@ class GenericViewSet(AuditedViewMixin, viewsets.ModelViewSet):
         return request.GET.get("_fields").split(",") if request.GET.get("_fields") else []
 
     def _serialize_rows(self, rows):
-        # One serializer for all rows: building fields per row allocates ~400 KB per object.
-        serializer = self.get_serializer_class()(context={"request": self.request})
-        data = []
-        for obj in rows:
-            # MoneyFieldSerializer reads the current object to find the right currency
-            self.request._current_object_for_serialization = obj
-            serializer.instance = obj
-            data.append(serializer.to_representation(obj))
-        return data
+        return self.get_serializer_class()(context={"request": self.request}).represent(rows)
 
     def list(self, request, *args, **kwargs):
         # Reset query stats

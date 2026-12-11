@@ -2,10 +2,10 @@ from contextvars import ContextVar
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
-from django.db.models import Model, Q, QuerySet
+from django.db.models import Exists, Model, OuterRef, Q, QuerySet
 
 from crudkit.field_access import may_add_to_feed, may_read_feed
-from crudkit.utils import get_model_types
+from crudkit.utils import generic_foreign_keys, get_model_types
 
 
 def get_permission_action(method: str, view_action: str | None = None) -> str:
@@ -68,10 +68,15 @@ def about_viewable_records(
     """`queryset`, rows that are about another record (`ct_field`, `id_field`),
     narrowed to those about a record `user` may view: none for a type they may
     not view, all for a type without row rules, and for a type with row rules
-    those whose record is in its authorized queryset. One query, so pagination
-    and counts stay right. Rows about no record, or about a record of a type with
-    row rules that is gone, are left out (superusers see them, as
+    those whose record is in its authorized queryset. It is one filter, so
+    pagination and counts stay right. Rows about no record, or about a record of
+    a type with row rules that is gone, are left out (superusers see them, as
     `get_authorized_queryset` doesn't narrow for them).
+
+    Entries can be about other entries (a change to a note on a task). Following
+    every type that could lead to every other multiplies with each such type, so
+    only what `queryset` really has rows about is followed: one query asks for
+    those types, and the rules of an entry type get only the entries pointed at.
 
     Pass `feed_action` (the row rule's `action`) for rows that are part of a
     record's activity, as notes are: for a type with `restricted_feed`, they
@@ -80,21 +85,24 @@ def about_viewable_records(
     resolving = _resolving.get() | {queryset.model}
     allowed_feed = may_read_feed if feed_action == "view" else may_add_to_feed
     token = _resolving.set(resolving)
+    entries = queryset.order_by()
     try:
-        viewable = [
-            model
-            for model in get_model_types().values()
-            if model not in resolving
-            and has_model_permission(user, model, "view")
-            and (feed_action is None or allowed_feed(user, model))
-        ]
+        about = Exists(entries.filter(**{ct_field: OuterRef("pk")}))
+        used = set(ContentType.objects.filter(about).values_list("pk", flat=True))
         plain, narrowed = [], Q(pk__in=[])
-        for model, content_type in ContentType.objects.get_for_models(*viewable).items():
-            if narrows_rows(user, model):
-                records = get_authorized_queryset(user, model._default_manager.all(), "view").values("pk")
-                narrowed |= Q(**{ct_field: content_type, f"{id_field}__in": records})
-            else:
+        for model, content_type in ContentType.objects.get_for_models(*get_model_types().values()).items():
+            if content_type.pk not in used or model in resolving or not has_model_permission(user, model, "view"):
+                continue
+            if feed_action is not None and not allowed_feed(user, model):
+                continue
+            if not narrows_rows(user, model):
                 plain.append(content_type.pk)
+                continue
+            records = model._default_manager.all()
+            if generic_foreign_keys(model):
+                records = records.filter(pk__in=entries.filter(**{ct_field: content_type}).values(id_field))
+            viewable = get_authorized_queryset(user, records, "view").values("pk")
+            narrowed |= Q(**{ct_field: content_type, f"{id_field}__in": viewable})
     finally:
         _resolving.reset(token)
     return queryset.filter(Q(**{f"{ct_field}__in": plain}) | narrowed)
@@ -125,8 +133,10 @@ def get_authorized_instance(user, type_id: str, pk: int, action: str = "view"):
 
 
 def has_object_permission(user, instance: Model, action: str = "view") -> bool:
-    queryset = get_authorized_queryset(user, instance.__class__._default_manager.all(), action)
-    return queryset.filter(pk=instance.pk).exists()
+    # Filtered on both sides of the row rule: before, so that it only works out
+    # this record's access; after, in case it ignores the queryset it is given.
+    record = instance.__class__._default_manager.filter(pk=instance.pk)
+    return get_authorized_queryset(user, record, action).filter(pk=instance.pk).exists()
 
 
 def require_object_permission(user, instance: Model, action: str = "view") -> None:

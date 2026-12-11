@@ -472,6 +472,11 @@ class BaseCrudKitModel(models.Model):
         # (Restrict.view), each guarded by a Django permission, e.g.
         # {"special_terms": Restrict.edit}. See crudkit.field_access.
         restricted_fields = {}
+        # The record's activity (notes and feed entries) only some people may
+        # add to (Restrict.edit) or even read (Restrict.view), guarded by
+        # `<app>.change_<model>_feed` and `<app>.view_<model>_feed`. See
+        # crudkit.field_access.
+        restricted_feed = None
         # Fields whose visibility, requiredness or allowed values follow other
         # fields: {field: DependentField(...)}. See crudkit.dependencies.
         dependent_fields = {}
@@ -883,8 +888,9 @@ class FeedItem(BaseCrudKitModel):
 
         @staticmethod
         def get_authorized_queryset(user, queryset, action):
-            # Visible to those who may view the record whose feed it is.
-            return about_viewable_records(user, queryset, "parent_content_type", "parent_object_id")
+            # Visible to those who may view the record whose feed it is (and its
+            # activity, when that is restricted).
+            return about_viewable_records(user, queryset, "parent_content_type", "parent_object_id", action)
 
     class Meta:
         ordering = ["-created_at"]

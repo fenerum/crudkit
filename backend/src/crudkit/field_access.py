@@ -22,6 +22,12 @@ a person (no user) is never limited.
 Every reader and writer of records (the REST API, the metadata endpoint, MCP,
 the assistant, imports, bulk edits and undo) asks this module, so a field is
 hidden or read-only the same way everywhere.
+
+A record's activity (its notes and feed entries) can be restricted the same
+way, as one more field: `restricted_feed = Restrict.view` (or `Restrict.edit`)
+guards it with `<app>.view_<model>_feed` and `<app>.change_<model>_feed`.
+Entries about a record follow it through
+`authorization.about_viewable_records(..., feed_action=...)`.
 """
 
 from contextlib import contextmanager
@@ -43,11 +49,18 @@ VIEW = "view"
 EDIT = "edit"
 # The Django permission actions.
 CHANGE = "change"
+# The name a record's activity (notes and feed entries) is guarded under, as a field.
+FEED = "feed"
 
 
 def declared(model) -> dict[str, str]:
     """`{field: Restrict}`: the model's `CrudKitSettings.restricted_fields`."""
     return dict(getattr(getattr(model, "CrudKitSettings", None), "restricted_fields", None) or {})
+
+
+def feed_restriction(model) -> str | None:
+    """The model's `CrudKitSettings.restricted_feed`: a Restrict, or None."""
+    return getattr(getattr(model, "CrudKitSettings", None), "restricted_feed", None)
 
 
 def codename(model, field: str, action: str) -> str:
@@ -87,15 +100,41 @@ def field_access(user, model) -> dict[str, str | None]:
     access: dict[str, str | None] = {}
     if user is not None:
         for field, level in declared(model).items():
-            if user.has_perm(permission_name(model, field, CHANGE)):
-                access[field] = EDIT
-            elif level == Restrict.edit or user.has_perm(permission_name(model, field, VIEW)):
-                access[field] = VIEW
-            else:
-                access[field] = None
+            access[field] = _access(user, model, field, level)
     if _for_ai.get():
         access.update(dict.fromkeys(ai_excluded_fields(model)))
     return access
+
+
+def _access(user, model, name: str, level: str) -> str | None:
+    if user.has_perm(permission_name(model, name, CHANGE)):
+        return EDIT
+    if level == Restrict.edit or user.has_perm(permission_name(model, name, VIEW)):
+        return VIEW
+    return None
+
+
+def feed_access(user, model) -> str | None:
+    """What `user` may do with the activity (notes and feed entries) of
+    `model`'s records: "edit" (read and add), "view" (read) or None."""
+    level = feed_restriction(model)
+    if user is None or level is None:
+        return EDIT
+    return _access(user, model, FEED, level)
+
+
+def may_read_feed(user, model) -> bool:
+    return feed_access(user, model) is not None
+
+
+def may_add_to_feed(user, model) -> bool:
+    return feed_access(user, model) == EDIT
+
+
+def require_feed_add(user, record) -> None:
+    """Raise PermissionDenied unless `user` may add to `record`'s activity."""
+    if not may_add_to_feed(user, record.__class__):
+        raise PermissionDenied(f"You may not add to the activity of {record._meta.verbose_name_plural}")
 
 
 def hidden_fields(user, model) -> set[str]:
@@ -121,7 +160,8 @@ def require_editable_fields(user, model, names) -> None:
 
 
 def permissions_for(model) -> list[tuple[str, str]]:
-    """`(codename, name)` of the permissions the model's restricted fields need."""
+    """`(codename, name)` of the permissions the model's restricted fields and
+    restricted activity need."""
     out = []
     for field, level in declared(model).items():
         try:
@@ -131,6 +171,10 @@ def permissions_for(model) -> list[tuple[str, str]]:
         out.append((codename(model, field, CHANGE), f"Can change {label} of {model._meta.verbose_name}"))
         if level == Restrict.view:
             out.append((codename(model, field, VIEW), f"Can view {label} of {model._meta.verbose_name}"))
+    if level := feed_restriction(model):
+        out.append((codename(model, FEED, CHANGE), f"Can add to the activity of {model._meta.verbose_name}"))
+        if level == Restrict.view:
+            out.append((codename(model, FEED, VIEW), f"Can view the activity of {model._meta.verbose_name}"))
     return out
 
 

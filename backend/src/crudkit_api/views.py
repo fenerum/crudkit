@@ -31,6 +31,7 @@ from crudkit.authorization import (
     has_model_permission,
     has_object_permission,
 )
+from crudkit.field_access import require_feed_add
 from crudkit.models import BaseCrudKitModel, ChangeLog, ExternalObject, ck_id_regex, get_feed_entry, parse_ck_id
 from crudkit.utils import get_model_types
 from crudkit_api import imports
@@ -162,6 +163,7 @@ class GenericViewSet(AuditedViewMixin, viewsets.ModelViewSet):
                 f"{capfirst(model._meta.verbose_name_plural)} can't be added to the activity of "
                 f"{parent._meta.verbose_name_plural}"
             )
+        require_feed_add(request.user, parent)
         return parent
 
     def create(self, request, *args, **kwargs):

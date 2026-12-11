@@ -16,7 +16,7 @@ from django.db.models import Model
 
 from crudkit.authorization import get_authorized_queryset, has_model_permission
 from crudkit.dependencies import get_dependent_fields
-from crudkit.field_access import EDIT, field_access
+from crudkit.field_access import EDIT, field_access, may_add_to_feed, may_read_feed
 from crudkit.fields import ModelField
 from crudkit.models import ExternalObject, FeedItem, attachment_fields, get_feed_entry
 from crudkit.utils import get_model_types
@@ -129,6 +129,8 @@ def _feed_entry(model) -> dict[str, Any] | None:
 
 def _feed_entries(model, user) -> list[str]:
     """The TYPE_IDs of the kinds of entry `user` may add to the feed of a `model` record."""
+    if not may_add_to_feed(user, model):
+        return []
     return [
         type_id
         for type_id, kind in get_model_types().items()
@@ -185,6 +187,8 @@ def build_model_metadata(model, user=None) -> dict[str, Any]:
         "import_match_fields": imports.match_fields(model, user),
         "feed_entry": _feed_entry(model),
         "feed_entries": _feed_entries(model, user),
+        "can_view_feed": has_model_permission(user, FeedItem, "view") and may_read_feed(user, model),
+        "can_add_notes": has_model_permission(user, FeedItem, "add") and may_add_to_feed(user, model),
         "fields": fields,
         "relations": relations,
         "actions": [

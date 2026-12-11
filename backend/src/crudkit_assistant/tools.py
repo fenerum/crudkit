@@ -33,7 +33,7 @@ from crudkit.authorization import (
     has_action_permission,
     has_model_permission,
 )
-from crudkit.field_access import for_ai, hidden_fields, read_only_fields
+from crudkit.field_access import for_ai, hidden_fields, read_only_fields, require_feed_add
 from crudkit.models import BaseCrudKitModel, ChangeLog, parse_ck_id
 from crudkit_api import records, services
 from crudkit_api.metadata import build_instance_metadata, related_queryset, reverse_relations
@@ -174,7 +174,9 @@ async def get_feed(
 
     def _run():
         instance, error = _load_instance(ctx.deps, id)
-        return services.get_feed(instance, limit) if instance is not None else f"ERROR: {error}"
+        if instance is None:
+            return f"ERROR: {error}"
+        return services.get_feed(instance, limit, user=_load_user(ctx.deps))
 
     return await _in_thread(_run)()
 
@@ -374,7 +376,10 @@ def _make_proposal(
         instance, error = _load_changeable(deps, object_id)
     if instance is None:
         raise PermissionError(error)
-    return _file_proposal(deps, _load_user(deps), instance.__class__, instance, kind, label, payload, reasoning)
+    user = _load_user(deps)
+    if kind == AssistantProposal.Kind.NOTE:
+        require_feed_add(user, instance)
+    return _file_proposal(deps, user, instance.__class__, instance, kind, label, payload, reasoning)
 
 
 def _envelope(proposal_id, kind: str, label: str, payload: dict, reasoning: str, target) -> dict:
@@ -422,7 +427,7 @@ async def _propose(
     consumer's outbox, and return a string the model treats as the tool result."""
     try:
         envelope = await _in_thread(_make_proposal)(ctx.deps, object_id, kind, label, payload, reasoning)
-    except PermissionError as exc:
+    except (PermissionError, PermissionDenied) as exc:
         return f"ERROR: {exc}"
     await _emit(ctx, envelope)
     return _pending_text(envelope)

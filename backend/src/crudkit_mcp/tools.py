@@ -39,6 +39,7 @@ from django.utils.module_loading import import_string
 
 from crudkit.audit import current as current_audit
 from crudkit.authorization import has_model_permission, requires_approval
+from crudkit.field_access import require_feed_add
 from crudkit_api import records, services
 from crudkit_api.records import DEFAULT_GROUPS, DEFAULT_LIMIT, MAX_GROUP_BY, MAX_GROUPS, MAX_LIMIT, PERIODS
 from crudkit_mcp.conf import proposals_enabled, write_mode
@@ -350,6 +351,7 @@ def _run_action(user, arguments: dict, propose=False) -> dict:
 
 def _add_note(user, arguments: dict, propose=False) -> dict:
     model, instance = records.get_instance(user, arguments.get("id"), "change")
+    require_feed_add(user, instance)
     if propose:
         body = (arguments.get("body") or "").strip()
         if not body:

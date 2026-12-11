@@ -12,7 +12,7 @@ from rest_framework.fields import CharField, FileField
 
 from crudkit import dependencies
 from crudkit.authorization import get_authorized_queryset, has_model_permission, has_object_permission, narrows_rows
-from crudkit.field_access import EDIT, field_access, hidden_fields, visible_changes
+from crudkit.field_access import EDIT, field_access, hidden_fields, require_feed_add, visible_changes
 from crudkit.fields import DEFAULT_CURRENCY
 from crudkit.fields import MoneyField as CrudKitMoneyField
 from crudkit.models import (
@@ -20,6 +20,7 @@ from crudkit.models import (
     ChangeLog,
     CrudKitIDField,
     CrudKitPositiveIntegerField,
+    FeedItem,
     field_value,
     get_ck_id,
     parse_ck_id,
@@ -433,6 +434,8 @@ class GenericSerializer(serializers.ModelSerializer):
                     errors[name] = FIELD_NOT_EDITABLE
         if errors:
             raise serializers.ValidationError(errors)
+        if issubclass(self.Meta.model, FeedItem) and "parent_object" in attrs:
+            require_feed_add(context_user(self.context), attrs["parent_object"])
         return attrs
 
     def _validate_model(self, instance):

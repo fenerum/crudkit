@@ -151,4 +151,32 @@ describe("Feed composer", () => {
     await waitFor(() => expect(api.action).toHaveBeenCalledWith("CAL", "CAL1", "send_summary"));
     expect(api.create).toHaveBeenCalledWith("CAL", { subject: "Renewal chat" }, { from_object: "AUT1" });
   });
+
+  const noteMetadata = { verbose_name_plural: "feed items", fields: { body: { name: "body", type: "TextField" } } };
+  const renderFeed = (parentMetadata: Record<string, unknown>) => {
+    api.list.mockResolvedValue([]);
+    api.metadata = { ...api.metadata, FEI: noteMetadata };
+    renderWithProviders(
+      <Feed model="FEI" parent_object_id="AUT1" metadata={noteMetadata} related_field_name="parent_object"
+            parentType="AUT" parentMetadata={{ relations: [], ...parentMetadata }} />
+    );
+  };
+
+  test("offers a note to those who may add one", async () => {
+    renderFeed({ feed_entries: [], can_add_notes: true });
+    expect(await screen.findByRole("tab", { name: "Note" })).toBeTruthy();
+  });
+
+  test("offers only the kinds of entry when notes may not be added", async () => {
+    api.metadata = { CAL: callMetadata() };
+    renderFeed({ feed_entries: ["CAL"], can_add_notes: false });
+    expect(await screen.findByRole("tab", { name: "Call" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Note" })).toBeNull();
+  });
+
+  test("shows no composer to those who may add nothing", async () => {
+    renderFeed({ feed_entries: [], can_add_notes: false });
+    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
+    expect(screen.queryByText("Compose")).toBeNull();
+  });
 });

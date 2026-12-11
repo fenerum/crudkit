@@ -134,7 +134,8 @@ instance to open, a redirect, or nothing. For slow work, report progress with
   `perform_action`), as the API, assistant and MCP do.
 - Personal data (ID numbers, health, salary) goes in `mcp_exclude_fields` so no AI gets it; use
   `restricted_fields` when only some people may see or change a field, and `restricted_feed` when
-  only some people may read or add notes on a record everyone may see (an employee directory).
+  only some people may read or add notes and tracked time on a record everyone may see (an employee
+  directory).
 
 ## Tests
 

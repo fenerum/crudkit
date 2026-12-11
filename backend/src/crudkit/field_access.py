@@ -23,7 +23,7 @@ Every reader and writer of records (the REST API, the metadata endpoint, MCP,
 the assistant, imports, bulk edits and undo) asks this module, so a field is
 hidden or read-only the same way everywhere.
 
-A record's activity (its notes and feed entries) can be restricted the same
+A record's activity (its notes, feed entries and work logs) can be restricted the same
 way, as one more field: `restricted_feed = Restrict.view` (or `Restrict.edit`)
 guards it with `<app>.view_<model>_feed` and `<app>.change_<model>_feed`.
 Entries about a record follow it through
@@ -49,7 +49,7 @@ VIEW = "view"
 EDIT = "edit"
 # The Django permission actions.
 CHANGE = "change"
-# The name a record's activity (notes and feed entries) is guarded under, as a field.
+# The name a record's activity (notes, feed entries and work logs) is guarded under, as a field.
 FEED = "feed"
 
 
@@ -115,8 +115,8 @@ def _access(user, model, name: str, level: str) -> str | None:
 
 
 def feed_access(user, model) -> str | None:
-    """What `user` may do with the activity (notes and feed entries) of
-    `model`'s records: "edit" (read and add), "view" (read) or None."""
+    """What `user` may do with the activity (notes, feed entries and work
+    logs) of `model`'s records: "edit" (read and add), "view" (read) or None."""
     level = feed_restriction(model)
     if user is None or level is None:
         return EDIT

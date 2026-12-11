@@ -494,7 +494,7 @@ class BaseCrudKitModel(models.Model):
         # (Restrict.view), each guarded by a Django permission, e.g.
         # {"special_terms": Restrict.edit}. See crudkit.field_access.
         restricted_fields = {}
-        # The record's activity (notes and feed entries) only some people may
+        # The record's activity (notes, feed entries and work logs) only some people may
         # add to (Restrict.edit) or even read (Restrict.view), guarded by
         # `<app>.change_<model>_feed` and `<app>.view_<model>_feed`. See
         # crudkit.field_access.
@@ -924,7 +924,7 @@ class FeedItem(BaseCrudKitModel):
 
 def about_related_records(user, queryset, action):
     """Row rule of entries about a `related_object` (change log entries, external
-    IDs, work logs): visible to those who may view that record."""
+    IDs): visible to those who may view that record."""
     return about_viewable_records(user, queryset, "related_content_type", "related_object_id")
 
 
@@ -1189,7 +1189,11 @@ class WorkLog(BaseCrudKitModel):
     class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
         allowed_prefills = ["related_content_type", "related_object_id"]
         search_fields = []
-        get_authorized_queryset = staticmethod(about_related_records)
+
+        @staticmethod
+        def get_authorized_queryset(user, queryset, action):
+            # Part of the record's activity, as notes are.
+            return about_viewable_records(user, queryset, "related_content_type", "related_object_id", action)
 
 
 class ExchangeRate(BaseCrudKitModel):

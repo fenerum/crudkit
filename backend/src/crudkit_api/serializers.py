@@ -22,6 +22,7 @@ from crudkit.models import (
     CrudKitIDField,
     CrudKitPositiveIntegerField,
     FeedItem,
+    WorkLog,
     field_value,
     get_ck_id,
     load_generic_relations,
@@ -361,6 +362,8 @@ def context_user(context):
 
 
 GENERIC_RELATIONS = ("parent_object", "related_object", "target")
+# What is part of a record's activity, and its link to that record.
+ACTIVITY = {FeedItem: "parent_object", WorkLog: "related_object"}
 
 
 class GenericSerializer(serializers.ModelSerializer):
@@ -448,8 +451,9 @@ class GenericSerializer(serializers.ModelSerializer):
                     errors[name] = FIELD_NOT_EDITABLE
         if errors:
             raise serializers.ValidationError(errors)
-        if issubclass(self.Meta.model, FeedItem) and "parent_object" in attrs:
-            require_feed_add(context_user(self.context), attrs["parent_object"])
+        for model, link in ACTIVITY.items():
+            if issubclass(self.Meta.model, model) and link in attrs:
+                require_feed_add(context_user(self.context), attrs[link])
         return attrs
 
     def _validate_model(self, instance):
@@ -466,6 +470,9 @@ class GenericSerializer(serializers.ModelSerializer):
         instance = getattr(self, "initial_instance", None) or self.Meta.model()
         for field, value in validated_data.items():
             setattr(instance, field, value)
+        if isinstance(instance, WorkLog):
+            # `validate` doesn't see a record that came from the URL (`allowed_prefills`).
+            require_feed_add(context_user(self.context), instance.related_object)
         self._validate_model(instance)
         instance.save()
 

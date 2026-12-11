@@ -5,9 +5,9 @@ Feature: Only some people may read or add to a record's activity
   ("off sick with stress") are for HR's eyes only. A project marks the activity
   of such a type, and it gets its own permissions, which administrators give
   to groups (roles such as HR) or to people. The record itself stays visible
-  to everyone who could see it before; only its notes and other entries are
-  hidden or closed for adding, everywhere the app, MCP clients and the
-  assistant read or write them.
+  to everyone who could see it before; only its notes, other entries and the
+  time people tracked on it are hidden or closed for adding, everywhere the
+  app, MCP clients and the assistant read or write them.
 
   Background:
     Given Alice can view and change customers
@@ -69,6 +69,21 @@ Feature: Only some people may read or add to a record's activity
       And Bob looks at the list of change logs
       Then the list is about nothing
 
+    Scenario: The time tracked on the record is left out of the list of work logs
+      Given Alice can view and add work logs
+      And Bob can view work logs
+      And Alice is tracking time on "Acme"
+      When Bob looks at the list of work logs
+      Then the list is about nothing
+      When Alice looks at the list of work logs
+      Then the list is about "Acme"
+
+    Scenario: Someone without the permission may not track time on the record
+      Given Bob can view and add work logs
+      When Bob starts tracking time on "Acme"
+      Then it is forbidden
+      And Bob is not tracking time
+
     Scenario: Superusers read every note
       Given Dave is a superuser
       When Dave looks at the activity of "Acme"
@@ -98,6 +113,21 @@ Feature: Only some people may read or add to a record's activity
       When Bob logs the call "Checked in" on "Acme"
       Then it is forbidden
       And no call "Checked in" was made
+
+    Scenario: A person whose group has the permission tracks time on the record
+      Given Alice can view and add work logs
+      When Alice starts tracking time on "Acme"
+      Then it succeeds
+      And Alice is tracking time on "Acme"
+
+    Scenario: Someone without the permission sees the time tracked on the record, but may not track any
+      Given Bob can view and add work logs
+      And Alice is tracking time on "Acme"
+      When Bob looks at the list of work logs
+      Then the list is about "Acme"
+      When Bob starts tracking time on "Acme"
+      Then it is forbidden
+      And Bob is not tracking time
 
     Scenario: Someone without the permission may not change a note already there
       When Bob changes the body of "Off sick" to "Edited"

@@ -14,6 +14,9 @@
   `class PerformanceTests(PerformanceChecks, TestCase): pass` to its tests finds out when one of its
   record types makes a list, record, live update, search or MCP read slow. CrudKit runs the same
   checks on itself in CI.
+- Work logs follow `restricted_feed`, as notes do: the time tracked on a record is hidden from
+  people who may not see its activity, and starting a timer on it is refused for those who may
+  not add to it.
 
 ## 0.12.1 (2026-12-11)
 

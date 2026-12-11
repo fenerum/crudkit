@@ -358,7 +358,7 @@ def get_record(user, object_id: str, fields: list[str] | None = None) -> dict:
         wanted, columns = RECORD_EXTRAS, "__all__"
     data = serialize(model, [instance], depth=1, fields=columns, user=user)[0]
     if "feed" in wanted:
-        data["feed"] = services.get_feed(instance, FEED_LIMIT)
+        data["feed"] = services.get_feed(instance, FEED_LIMIT, user=user)
     if "changelog" in wanted and has_model_permission(user, ChangeLog, "view"):
         data["changelog"] = services.get_changelog(instance, CHANGELOG_LIMIT, user=user)
     data["actions"] = [name for name in action_names(model) if has_action_permission(user, instance, name)]

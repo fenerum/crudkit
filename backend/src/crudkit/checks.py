@@ -5,7 +5,7 @@ from django.apps import apps
 from django.core.checks import Error, Tags, register
 
 from crudkit import dependencies
-from crudkit.field_access import Restrict, ai_excluded_fields, declared
+from crudkit.field_access import Restrict, ai_excluded_fields, declared, feed_restriction
 from crudkit.models import BaseCrudKitModel, FeedEntry, attachment_fields, get_feed_entry
 from crudkit.utils import get_model_types
 
@@ -97,6 +97,19 @@ def check_restricted_fields(app_configs, **kwargs):
                 Error(f"{model._meta.label}.CrudKitSettings.restricted_fields {problem}.", obj=model, id="crudkit.E005")
             )
     return errors
+
+
+@register(Tags.models)
+def check_restricted_feed(app_configs, **kwargs):
+    return [
+        Error(
+            f"{model._meta.label}.CrudKitSettings.restricted_feed is {level!r}; use Restrict.edit, Restrict.view or None.",
+            obj=model,
+            id="crudkit.E007",
+        )
+        for model in get_model_types().values()
+        if (level := feed_restriction(model)) is not None and level not in list(Restrict)
+    ]
 
 
 @register(Tags.models)

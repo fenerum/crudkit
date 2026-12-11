@@ -107,15 +107,18 @@ def search_objects(user, query: str, models_to_search=None, limit_per_model: int
     return results
 
 
-def get_feed(instance, limit: int = 20) -> list[dict[str, Any]]:
+def get_feed(instance, limit: int = 20, user=None) -> list[dict[str, Any]]:
     """Recent FeedItems (notes, related-object events) on `instance`, leaving out
-    those about a record that was deleted since."""
+    those about a record that was deleted since. With `user`, only those
+    FeedItem's row rule lets them read (see `restricted_feed`); reading a
+    record's feed takes no permission on feed items of its own."""
     ct = ContentType.objects.get_for_model(instance.__class__)
+    qs = FeedItem.objects.filter(parent_content_type=ct, parent_object_id=instance.pk, deleted=False)
+    if user is not None:
+        qs = FeedItem.CrudKitSettings.get_authorized_queryset(user, qs, "view")
     # Not prefetch_related("related_object"): it can't match CK-ID primary keys to
     # the stored numbers, so each related record is read on its own.
-    qs = FeedItem.objects.filter(parent_content_type=ct, parent_object_id=instance.pk, deleted=False).order_by(
-        "-created_at"
-    )[:limit]
+    qs = qs.order_by("-created_at")[:limit]
     return [
         {
             "at": fei.created_at.isoformat(),

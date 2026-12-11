@@ -4,6 +4,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.db.models import Model, Q, QuerySet
 
+from crudkit.field_access import may_add_to_feed, may_read_feed
 from crudkit.utils import get_model_types
 
 
@@ -61,21 +62,31 @@ def viewable_type_ids(user) -> list[str]:
 _resolving: ContextVar[frozenset] = ContextVar("crudkit_resolving_entries", default=frozenset())
 
 
-def about_viewable_records(user, queryset: QuerySet, ct_field: str, id_field: str) -> QuerySet:
+def about_viewable_records(
+    user, queryset: QuerySet, ct_field: str, id_field: str, feed_action: str | None = None
+) -> QuerySet:
     """`queryset`, rows that are about another record (`ct_field`, `id_field`),
     narrowed to those about a record `user` may view: none for a type they may
     not view, all for a type without row rules, and for a type with row rules
     those whose record is in its authorized queryset. One query, so pagination
     and counts stay right. Rows about no record, or about a record of a type with
     row rules that is gone, are left out (superusers see them, as
-    `get_authorized_queryset` doesn't narrow for them)."""
+    `get_authorized_queryset` doesn't narrow for them).
+
+    Pass `feed_action` (the row rule's `action`) for rows that are part of a
+    record's activity, as notes are: for a type with `restricted_feed`, they
+    then also need the person to be allowed to read its activity ("view") or
+    add to it (any other action)."""
     resolving = _resolving.get() | {queryset.model}
+    allowed_feed = may_read_feed if feed_action == "view" else may_add_to_feed
     token = _resolving.set(resolving)
     try:
         viewable = [
             model
             for model in get_model_types().values()
-            if model not in resolving and has_model_permission(user, model, "view")
+            if model not in resolving
+            and has_model_permission(user, model, "view")
+            and (feed_action is None or allowed_feed(user, model))
         ]
         plain, narrowed = [], Q(pk__in=[])
         for model, content_type in ContentType.objects.get_for_models(*viewable).items():

@@ -136,6 +136,21 @@ instance to open, a redirect, or nothing. For slow work, report progress with
   `restricted_fields` when only some people may see or change a field, and `restricted_feed` when
   only some people may read or add notes on a record everyone may see (an employee directory).
 
+## Tests
+
+Every project should have this test class. It opens each record type as ordinary people on made-up
+rows, and fails on slow views, e.g. a row rule with a query per row:
+
+```python
+from django.test import TestCase
+
+from crudkit_api.testing import PerformanceChecks
+
+
+class PerformanceTests(PerformanceChecks, TestCase):
+    pass
+```
+
 ## Project setup
 
 Apps: `rest_framework`, `crudkit`, and as needed `crudkit_frontend`, `crudkit_assistant`,

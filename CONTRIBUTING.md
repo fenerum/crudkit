@@ -32,7 +32,45 @@ readable specification of everything CrudKit does, executed with pytest-bdd.
 A change in behaviour comes with its scenarios in the same PR; see
 [backend/tests/bdd/README.md](backend/tests/bdd/README.md).
 
-Frontend (Node 22):
+### Performance tests
+
+```bash
+cd backend
+uv run manage.py test tests.performance.checks --settings=tests.performance.settings
+```
+
+They open what people open all the time (every type's list, record, metadata,
+live-update check and MCP reads; the feed, search, dashboard and timer), as two
+ordinary people, in a project with 31 generated types with row rules. They run
+on every pull request and fail when a view
+
+- goes over its limit: how many queries, and how many `SELECT`s in the largest
+  one, as a row rule can put a thousand in a single query. Both are the same on
+  every machine, so they are hard limits. The seconds aren't: that limit is many
+  times what is normal, and only catches a real regression;
+- takes more queries with more rows;
+- costs more than in proportion to the number of types, for the views in
+  `GrowthTests`.
+
+Each run prints a table of the highest cost of each kind of view and the type it
+was of, so that trends show in the CI log too.
+
+The views, limits and sample rows are in `backend/src/crudkit_api/testing.py`
+(`PerformanceChecks`), which projects run on their own types
+(see [docs/concepts.md](docs/concepts.md#performance-checks)). CrudKit's own
+limits are in `backend/tests/performance/checks.py`.
+
+- **Add a view:** one for each record type goes in `_type_views`, any other in
+  `views`. Then give it a limit in `checks.py`: run the tests, and round up what
+  the table says a little.
+- **Change a limit:** edit `limits` in `checks.py`, by kind of view (`"list"`) or
+  for one type (`"list CHG"`). When a limit fails, first look for a query per
+  row or per type that can be one query. Raise it only when the view has to do
+  more than before, and say why in the pull request.
+- **A new kind of rule or link between types** that all views pass through
+  belongs in the generated types, `backend/tests/performance/models.py`.
+
+### Frontend (Node 22)
 
 ```bash
 cd frontend

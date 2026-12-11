@@ -646,6 +646,39 @@ a note follows the note's record, including its
 leave the fields the person may not see out of `field_changes`, as the History
 tab does.
 
+## Performance checks
+
+A row rule runs on nearly every request, and one that is slow with a project's
+own types is easy to miss. One test class checks them:
+
+```python
+from django.test import TestCase
+
+from crudkit_api.testing import PerformanceChecks
+
+
+class PerformanceTests(PerformanceChecks, TestCase):
+    pass
+```
+
+It makes sample rows of every record type, opens each type's list, record,
+metadata, live-update check and MCP reads, as well as search, the dashboard, a
+feed and the timer, and prints what they cost. It fails when a view takes too
+many queries, has too many `SELECT`s in one query, takes seconds, or takes more
+queries with more rows. It looks as two people, one with every permission and one
+with only the standard ones, so that row rules apply.
+
+Nothing needs setting up, but a project can override:
+
+- `sample_values`, for fields whose values can't be made up (a check constraint,
+  say): `{"crm.Task": {"priority": 1}}`. The table names the types it could make
+  no rows of; they are still opened, empty.
+- `make_people`, when row rules need more than permissions, e.g. a manager.
+- `limits`, by view or kind of view: `{"list TSK": Limit(queries=40, selects=20, seconds=2)}`.
+- `views`, to add its own: `{**super().views(), "report": lambda user, index: ...}`.
+
+Sample rows are made with `bulk_create`, so no `save()` or signal runs for them.
+
 ## Importing from a spreadsheet
 
 Every list's actions menu offers **Import…** (`/<TYPE>/import`): upload an

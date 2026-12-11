@@ -10,6 +10,10 @@
 - Lists read the records their rows are about, and check who may view the records they link to, in
   one query per type instead of one per row: change log entries, notes, external ids and work
   logs, and lists with links to types with row rules. So do MCP `list_records` and `get_record`.
+- New `crudkit_api.testing.PerformanceChecks`: a project that adds
+  `class PerformanceTests(PerformanceChecks, TestCase): pass` to its tests finds out when one of its
+  record types makes a list, record, live update, search or MCP read slow. CrudKit runs the same
+  checks on itself in CI.
 
 ## 0.12.1 (2026-12-11)
 

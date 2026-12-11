@@ -92,7 +92,7 @@ function DetailWebTabs({ fieldPairs, object, metadata, layout, type, id, tools, 
   });
 
   const inlines = inlinesQuery.data || [];
-  const feedInline = inlines.find(([m]: any) => m === 'FEI');
+  const feedInline = metadata?.can_view_feed ? inlines.find(([m]: any) => m === 'FEI') : undefined;
   const otherInlines = inlines.filter(([m]: any) => m !== 'FEI');
 
   const inlineCounts = useQueries({

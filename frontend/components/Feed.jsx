@@ -170,7 +170,7 @@ function EntryRow({ object, type, metadata, entry, onReply, isReplyTarget, next 
         <Row object={object} icon={entry.icon} color="var(--primary-400)" verb={entry.verb}
              className={isReplyTarget ? "is-replying" : ""}
              links={<>
-                 {entry.reply && (
+                 {entry.reply && onReply && (
                      <button type="button" onClick={() => onReply(type, id)}
                              className="inline-flex items-center gap-1 hover:text-fg-1">
                          <Icon name="corner-up-left" size={11} color="currentColor" />
@@ -453,12 +453,14 @@ export default function Feed({ model, parent_object_id, metadata, related_field_
     const { pathname } = useLocation();
     const queryClient = useQueryClient();
     const kinds = parentMetadata?.feed_entries || [];
+    const canNote = !!(parentMetadata?.can_add_notes && metadata.fields?.body);
+    const firstTab = canNote ? "note" : kinds[0];
 
     // The composer: Note or a kind's TYPE_ID. A kind's form mounts the first
     // time its tab opens and then stays, hidden, so switching tabs keeps what
     // was typed. Lifted here so a row's Reply can drive it.
-    const [activeTab, setActiveTab] = useState("note");
-    const [opened, setOpened] = useState(() => new Set());
+    const [activeTab, setActiveTab] = useState(firstTab);
+    const [opened, setOpened] = useState(() => new Set([firstTab]));
     const [replyTo, setReplyTo] = useState(null);
     // Bumped when a kind's form is sent or discarded, so it starts over.
     const [versions, setVersions] = useState({});
@@ -478,7 +480,7 @@ export default function Feed({ model, parent_object_id, metadata, related_field_
     const done = (type) => {
         setVersions((previous) => ({ ...previous, [type]: (previous[type] || 0) + 1 }));
         setReplyTo(null);
-        setActiveTab("note");
+        setActiveTab(firstTab);
         refreshFeed();
     };
 
@@ -496,18 +498,18 @@ export default function Feed({ model, parent_object_id, metadata, related_field_
             <div className="flex items-center justify-between my-5 gap-3">
                 <h2 className="text-xl font-semibold text-fg-1 capitalize tracking-tight">{metadata.verbose_name_plural}</h2>
             </div>
-            <div id="feed-form" className="mb-5 flex flex-col gap-2">
+            {firstTab && <div id="feed-form" className="mb-5 flex flex-col gap-2">
                 <div className="eyebrow">Compose</div>
                 <div className="ck-composer">
                     <div className="ck-composer-tabs" role="tablist">
-                        <ComposerTab tab="note" label="Note" icon="message-square" active={activeTab === "note"}
-                                     onSelect={openTab} />
+                        {canNote && <ComposerTab tab="note" label="Note" icon="message-square"
+                                                 active={activeTab === "note"} onSelect={openTab} />}
                         {kinds.map((type) => (
                             <KindTab key={type} type={type} active={activeTab === type} onSelect={openTab} />
                         ))}
                         <div ref={setToolbar} className="ml-auto flex items-center pr-1.5" />
                     </div>
-                    {metadata.fields?.body && (
+                    {canNote && (
                         <div hidden={activeTab !== "note"}>
                             <NoteForm parentId={parent_object_id} metadata={metadata} parentType={parentType}
                                       onPosted={refreshFeed} />
@@ -524,7 +526,7 @@ export default function Feed({ model, parent_object_id, metadata, related_field_
                         );
                     })}
                 </div>
-            </div>
+            </div>}
 
             {isLoading ? (
                 <div className="animate-pulse p-6 text-center text-fg-3">Loading feed items…</div>
@@ -535,7 +537,7 @@ export default function Feed({ model, parent_object_id, metadata, related_field_
             ) : (
                 <div className="ck-act-list">
                     {objectList.map((object) => (
-                        <FeedItem key={object.id} object={object} onReply={reply} next={pathname}
+                        <FeedItem key={object.id} object={object} onReply={kinds.length ? reply : null} next={pathname}
                                   isReplyTarget={!!replyTo && object.related_object === replyTo.id} />
                     ))}
                 </div>

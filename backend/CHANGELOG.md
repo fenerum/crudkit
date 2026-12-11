@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.12.1 (2026-12-11)
 
 - Board (kanban) cards deep in a long column can be dragged straight across to
   another column: every column now reaches the bottom of the board, so there
   is somewhere to drop at any height. The page stays where it was after the
   drop instead of jumping back up to the card's new spot, so several cards can
-  be moved in a row.
+  be moved in a row. (#106)
 - Records can be read and upserted by the ID an outside system gives them:
   `GET`, `PUT` and `PATCH /api/v1/<TYPE_ID>/external/<system>/<id>/`. A write updates the record
   linked to that ID (200), or creates one from the body and links it (201, with `Location`), so
@@ -16,7 +16,7 @@
   the person may not see is not found, never duplicated. Field access, dependent fields and
   `clean()` apply as for any create or update. Sending what is stored already writes and logs
   nothing. An ID linked to a deleted record is moved to the new one. Two requests racing to
-  create the same ID: the second gets 409.
+  create the same ID: the second gets 409. (#103)
 - Project-defined interactive tools at `/tools/<slug>`, registered through
   `CRUDKIT_ARTIFACTS`. Self-contained HTML runs in an isolated frame and can
   call named backend operations as the viewer, prepare unsaved create forms,
@@ -25,7 +25,7 @@
   and a menu entry, and reads the record it was opened for from
   `crudkit.context.record`.
   Includes a live book-pricing calculator in the demo. See
-  [interactive tools](../docs/interactive-tools.md) for authoring and trust limits.
+  [interactive tools](../docs/interactive-tools.md) for authoring and trust limits. (#104)
 - New `CrudKitSettings.restricted_feed` (`Restrict.view` or `Restrict.edit`, default `None`): a
   record's notes and feed entries only some people may read or add to, while the record stays
   visible to everyone who may see it, e.g. HR notes on an employee in a company directory.
@@ -38,9 +38,12 @@
   carries `can_view_feed` and `can_add_notes`, and the SPA hides the feed and composer to match.
   System check `crudkit.E007` reports an invalid value. No migration. Models that don't set it
   behave as before, except that the SPA no longer shows the feed or the note form to people
-  without permission to view or add feed items, whom the API already refused.
+  without permission to view or add feed items, whom the API already refused. (#107)
 - `about_viewable_records` takes `feed_action`: a project model that is part of a record's
-  activity (tasks on a record, say) passes its row rule's `action` to follow `restricted_feed`.
+  activity (tasks on a record, say) passes its row rule's `action` to follow `restricted_feed`. (#107)
+- Fix `update_or_create_external` raising `TypeError` when called with only a system and an ID.
+  A record it creates is created by the system user unless `created_by`/`updated_by` are passed.
+  (#102)
 
 ## 0.12.0 (2026-11-30)
 

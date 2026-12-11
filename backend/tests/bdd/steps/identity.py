@@ -22,6 +22,7 @@ from crudkit.checks import (
     check_dependent_fields,
     check_feed_entries,
     check_mcp_exclude_fields,
+    check_restricted_feed,
     check_restricted_fields,
     check_type_ids,
 )
@@ -120,6 +121,7 @@ def check_record_types(world):
         + check_feed_entries(None)
         + check_dependent_fields(None)
         + check_restricted_fields(None)
+        + check_restricted_feed(None)
         + check_mcp_exclude_fields(None)
     )
 

@@ -396,6 +396,12 @@
       },
       {
         "rule": "missing-attribute",
+        "startColumn": 22,
+        "endColumn": 31,
+        "lineCount": 1
+      },
+      {
+        "rule": "missing-attribute",
         "startColumn": 62,
         "endColumn": 71,
         "lineCount": 1
@@ -1777,7 +1783,7 @@
       {
         "rule": "invalid-argument-type",
         "startColumn": 0,
-        "endColumn": 28,
+        "endColumn": 35,
         "lineCount": 1
       }
     ],

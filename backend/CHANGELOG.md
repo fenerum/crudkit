@@ -26,6 +26,21 @@
   `crudkit.context.record`.
   Includes a live book-pricing calculator in the demo. See
   [interactive tools](../docs/interactive-tools.md) for authoring and trust limits.
+- New `CrudKitSettings.restricted_feed` (`Restrict.view` or `Restrict.edit`, default `None`): a
+  record's notes and feed entries only some people may read or add to, while the record stays
+  visible to everyone who may see it, e.g. HR notes on an employee in a company directory.
+  `migrate` creates `<app>.view_<model>_feed` and `<app>.change_<model>_feed`, checked with
+  `user.has_perm`, so groups and auth backends apply and superusers see everything. Reading
+  follows from `FeedItem`'s row rule: the feed, the Inbox, MCP `get_record`'s feed, the
+  assistant's `get_feed`, change log entries about notes and realtime hints. Adding is refused
+  without the change permission: notes through the API (bulk edits included), feed entries
+  through `?from_object=`, MCP `add_note` and the assistant's note proposals. The metadata
+  carries `can_view_feed` and `can_add_notes`, and the SPA hides the feed and composer to match.
+  System check `crudkit.E007` reports an invalid value. No migration. Models that don't set it
+  behave as before, except that the SPA no longer shows the feed or the note form to people
+  without permission to view or add feed items, whom the API already refused.
+- `about_viewable_records` takes `feed_action`: a project model that is part of a record's
+  activity (tasks on a record, say) passes its row rule's `action` to follow `restricted_feed`.
 
 ## 0.12.0 (2026-11-30)
 

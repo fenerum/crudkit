@@ -77,6 +77,12 @@ class Book(BaseCrudKitModel):
   [Feed entries](#feed-entries)).
 - `dependent_fields` — fields that apply, are required or narrow their choices
   depending on other fields (see [Dependent fields](#dependent-fields)).
+- `restricted_fields` — fields only some people may change (`Restrict.edit`)
+  or even see (`Restrict.view`), each guarded by a Django permission (see
+  [Restricted fields](#restricted-fields)).
+- `restricted_feed` — the same for the record's activity, its notes and feed
+  entries: `Restrict.edit` or `Restrict.view`. Default `None`, open to everyone
+  who may see the record (see [Restricted activity](#restricted-activity)).
 
 Project-wide configuration lives in ordinary Django settings with the
 `CRUDKIT_` prefix (`CRUDKIT_DEFAULT_CURRENCY`, `CRUDKIT_AI_MODEL`,
@@ -260,6 +266,11 @@ same way: `FeedItem.objects.create(parent_object=customer,
 related_object=call, ...)`. The system check `crudkit.E003` reports a
 `feed_entry` naming fields, an action, record types or attachments that don't
 exist.
+
+A type whose `CrudKitSettings.restricted_feed` is set only offers the composer
+(notes and every kind of entry) to people who may add to its activity, and
+only shows the feed to those who may read it (see
+[Restricted activity](#restricted-activity)).
 
 ## Dependent fields
 
@@ -483,6 +494,55 @@ hidden or read-only the same way everywhere:
 The SPA drops hidden columns from shared views and layouts. A board or chart
 that groups or plots by a hidden field opens as a plain list.
 
+### Restricted activity
+
+A record's activity (its notes and feed entries such as logged calls) can be
+restricted like one more field, while the record stays visible to everyone who
+may see it. A company directory, say, lists every employee, but HR's notes on
+an employee are for HR:
+
+```python
+class Employee(BaseCrudKitModel):
+    class CrudKitSettings(BaseCrudKitModel.CrudKitSettings):
+        restricted_feed = Restrict.view
+```
+
+- `Restrict.edit`: everyone who may see the record reads its activity. Adding
+  to it needs `hr.change_employee_feed`.
+- `Restrict.view`: reading it also needs `hr.view_employee_feed` (or the change
+  permission). Everyone else sees no notes or entries on it at all.
+- `None` (the default): open, as before.
+
+`migrate` creates the permissions with the field permissions, and the same
+`user.has_perm` rules apply: superusers read and add everywhere. System check
+`crudkit.E007` reports a value other than `Restrict.edit`, `Restrict.view` or
+`None`.
+
+The rule sits in `FeedItem`'s authorized queryset, so everything that reads
+notes follows from one condition in the query: the record's feed, the list of
+feed items and so the Inbox, MCP `get_record`'s `feed`, the assistant's
+`get_feed`, change log entries about notes and realtime hints. Changing or
+deleting a note on a restricted activity, and so undoing one, needs the change
+permission too. Adding is refused without it everywhere: a note through
+`POST /api/v1/FEI/` (also moving one there, with a bulk edit too), a feed entry
+through
+`?from_object=`, MCP `add_note` and the assistant's `propose_create_note`
+(checked again when a proposal is confirmed). Merging moves notes between two
+records of the same type, so they keep the same restriction. The metadata of
+the type tells the person whether they may read its activity
+(`can_view_feed`) and add notes to it (`can_add_notes`), and `feed_entries`
+is empty when they may not add to it; the SPA hides the feed and the composer
+accordingly.
+
+Project models that hang off a record and belong to its activity, such as
+tasks on a record, follow it by passing their row rule's `action` on:
+
+```python
+@staticmethod
+def get_authorized_queryset(user, queryset, action):
+    return about_viewable_records(user, queryset, "content_type", "object_id", feed_action=action)
+```
+
 ## Fields no AI may get
 
 Some data may be seen by the right people in the app but must never reach a
@@ -579,7 +639,8 @@ about no record, or about a record that was removed from the database when its
 type has row rules (there is no row left to apply them to), is for superusers
 only. Entries about a removed record of a type without row rules stay visible
 to whoever may view that type, as the record would be. A change log entry about
-a note follows the note's record. The list and detail of change log entries also
+a note follows the note's record, including its
+[restricted activity](#restricted-activity). The list and detail of change log entries also
 leave the fields the person may not see out of `field_changes`, as the History
 tab does.
 

@@ -1,14 +1,18 @@
-"""Restricted fields: fields only some people may see or change.
+"""Restricted fields: fields only some people may see or change. A record's
+activity (its notes and entries) is guarded like one more field, "activity".
 
 Roles are Django groups, and each restricted field has its own Django permission.
 
 Phrases this area adds:
 
 - `Given only some people may change the email of customers` (or `may see`): declares the field restricted
+- `Given only some people may add to the activity of customers` (or `may see`), and for people and groups
+  `... may add to the activity of customers` (`add to` is `change`)
 - `Given the group "Legal" may change the email of customers` (or `may see`)
 - `Given Alice is in the group "Legal"` / `Given Alice is no longer in the group "Legal"`
 - `Given Alice may change the email of customers` (a permission of her own, without a group)
-- `Given customers guard the field "colour"` / `... guard the email at the level "edit"` (wrong declarations)
+- `Given customers guard the field "colour"` / `... guard the email at the level "edit"` / `... guard their
+  activity at the level "secret"` (wrong declarations)
 - `When the database is set up` / `Then the permission "Can change email of customer" exists`
 - `When Bob saves "Acme" with its email unchanged and the status "churned"` (what the edit form sends)
 - `Then the record shown has the email "legal@acme.test"` / `Then the record shown leaves out the email`
@@ -21,7 +25,7 @@ from django.contrib.auth.models import Group, Permission
 from parse import with_pattern
 from pytest_bdd import given, then, when
 
-from crudkit.field_access import CHANGE, VIEW, Restrict, codename, create_field_permissions, declared
+from crudkit.field_access import CHANGE, FEED, VIEW, Restrict, codename, create_field_permissions, declared
 from tests.bdd.steps.mcp import _rows
 from tests.bdd.steps.permissions import patch_for_scenario
 from tests.bdd.world import phrase as world_phrase
@@ -31,18 +35,28 @@ def phrase(pattern: str):
     return world_phrase(pattern, Action=_action)
 
 
-@with_pattern(r"change|see")
+@with_pattern(r"change|see|add to")
 def _action(text):
     return VIEW if text == "see" else CHANGE
 
 
+def _field(words: str) -> str:
+    """The field the words name; "activity" is the record's activity."""
+    return FEED if words == "activity" else words.replace(" ", "_")
+
+
 def _guard(request, model, field, restrict):
-    patch_for_scenario(request, model.CrudKitSettings, "restricted_fields", {**declared(model), field: restrict})
+    if field == FEED:
+        patch_for_scenario(request, model.CrudKitSettings, "restricted_feed", restrict)
+    else:
+        patch_for_scenario(request, model.CrudKitSettings, "restricted_fields", {**declared(model), field: restrict})
     create_field_permissions()
 
 
 def _permission(model, field, action) -> Permission:
-    return Permission.objects.get(content_type__app_label=model._meta.app_label, codename=codename(model, field, action))
+    return Permission.objects.get(
+        content_type__app_label=model._meta.app_label, codename=codename(model, _field(field), action)
+    )
 
 
 # What a project declares
@@ -50,7 +64,7 @@ def _permission(model, field, action) -> Permission:
 
 @given(phrase("only some people may {action:Action} the {field:Words} of {model:Model}"))
 def guarded(request, action, field, model):
-    _guard(request, model, field.replace(" ", "_"), Restrict.view if action == VIEW else Restrict.edit)
+    _guard(request, model, _field(field), Restrict.view if action == VIEW else Restrict.edit)
 
 
 @given(phrase('{model:Model} guard the field "{field:Q}"'))
@@ -61,6 +75,11 @@ def guard_unknown_field(request, model, field):
 @given(phrase('{model:Model} guard the {field:Words} at the level "{level:Q}"'))
 def guard_wrong_level(request, model, field, level):
     patch_for_scenario(request, model.CrudKitSettings, "restricted_fields", {field.replace(" ", "_"): level})
+
+
+@given(phrase('{model:Model} guard their activity at the level "{level:Q}"'))
+def guard_activity_wrong_level(request, model, level):
+    patch_for_scenario(request, model.CrudKitSettings, "restricted_feed", level)
 
 
 # Who gets the permissions, as set up by an administrator
@@ -78,12 +97,12 @@ def left_group(world, name, group):
 
 @given(phrase('the group "{group:Q}" may {action:Action} the {field:Words} of {model:Model}'))
 def group_may(group, action, field, model):
-    Group.objects.get_or_create(name=group)[0].permissions.add(_permission(model, field.replace(" ", "_"), action))
+    Group.objects.get_or_create(name=group)[0].permissions.add(_permission(model, field, action))
 
 
 @given(phrase("{name:Actor} may {action:Action} the {field:Words} of {model:Model}"))
 def user_may(world, name, action, field, model):
-    world.user(name).user_permissions.add(_permission(model, field.replace(" ", "_"), action))
+    world.user(name).user_permissions.add(_permission(model, field, action))
 
 
 @when("the database is set up")

@@ -8,6 +8,8 @@ Phrases this area adds:
   / `Then the note is refused with "Note body is empty"`
 - `Then the activity of "Acme" is "Second call" and "First call"` (newest first) / `... is empty`
 - `Then the note "Called them" is by Alice` / `Then the note "Renewal call" is about "Acme"`
+- `When Alice looks at the activity of "Acme"` (as the record's page does) / `When Alice looks at her Inbox`
+  / `Then the notes shown are "Called them"` / `Then no notes are shown`
 - `Given a call "Renewal chat" was logged on "Acme"`: any kind of feed entry, put on the activity
 - `When Alice logs the call "Renewal chat" on "Acme"`: through the app, from Acme's activity
 - `When Alice starts a reply to "Renewal chat"`: opens the form for a reply
@@ -102,6 +104,36 @@ def the_activity_is(world, label, bodies):
 @then(phrase('the activity of "{label:Q}" is empty'))
 def the_activity_is_empty(world, label):
     shown = _activity(world, label)
+    assert shown == [], shown
+
+
+@when(phrase('{name:Actor} looks at the activity of "{label:Q}"'))
+def looks_at_the_activity(world, name, label):
+    world.remember(name, world.api(name).get("/api/v1/FEI/", {"parent_object": world.ck_id(label)}))
+
+
+@when(phrase("{name:Actor} looks at {their:Their} Inbox"))
+def looks_at_the_inbox(world, name, their):
+    world.remember(name, world.api(name).get("/api/v1/FEI/", {"ordering": "-created_at"}))
+
+
+def _notes_shown(world) -> list[str]:
+    response = world.response
+    assert response.status_code == 200, (response.status_code, response.content)
+    rows = response.data["results"]
+    assert response.data["count"] == len(rows), response.data["count"]
+    return [row["body"] for row in rows]
+
+
+@then(phrase("the notes shown are {bodies:Labels}"))
+def the_notes_shown_are(world, bodies):
+    shown = _notes_shown(world)
+    assert sorted(shown) == sorted(bodies), shown
+
+
+@then("no notes are shown")
+def no_notes_are_shown(world):
+    shown = _notes_shown(world)
     assert shown == [], shown
 
 

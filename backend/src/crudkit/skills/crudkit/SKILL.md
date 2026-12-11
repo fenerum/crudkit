@@ -91,7 +91,7 @@ class Ticket(BaseCrudKitModel):
 
 `search_fields`, `allowed_prefills`, `inline_create`, `ai_trigger_children`, `assistant_prompt`,
 `assistant_tools`, `mcp_exclude`, `mcp_exclude_fields`, `approval_fields`, `owner_access`,
-`import_match_fields`, `celebrate`, `feed_entry`, `restricted_fields`, `dependent_fields`,
+`import_match_fields`, `celebrate`, `feed_entry`, `restricted_fields`, `restricted_feed`, `dependent_fields`,
 `default_inlines`, and the hooks `get_authorized_queryset(user, queryset, action)` (row rules;
 `action` is `view`/`add`/`change`/`delete`) and `has_action_permission(user, instance, action_name)`.
 
@@ -133,7 +133,8 @@ instance to open, a redirect, or nothing. For slow work, report progress with
   checks, go through `crudkit_api.services` (`create_object`, `patch_fields`, `delete_record`,
   `perform_action`), as the API, assistant and MCP do.
 - Personal data (ID numbers, health, salary) goes in `mcp_exclude_fields` so no AI gets it; use
-  `restricted_fields` when only some people may see or change a field.
+  `restricted_fields` when only some people may see or change a field, and `restricted_feed` when
+  only some people may read or add notes on a record everyone may see (an employee directory).
 
 ## Project setup
 

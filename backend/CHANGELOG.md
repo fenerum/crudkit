@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Fix "Couldn't load this record" (and forms that never loaded) for people who may see a record
+  but not CrudKit's layouts. A record type's saved layout now comes with its metadata
+  (`layout`, leaving out fields the person may not see), so the page and forms no longer list
+  layouts. "Edit layout" / "Create layout" are only offered to people who may change or add
+  layouts (`can_edit_layout`). Viewing or changing layout records still needs the usual Django
+  permissions on layouts.
+
 ## 0.12.2 (2026-12-11)
 
 - Fix change log entries, notes, external ids and work logs (`CHG`, `FEI`, `EXT`, `WLG`) getting

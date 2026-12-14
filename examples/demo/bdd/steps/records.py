@@ -7,9 +7,10 @@ actions, history, notes and live updates.
 - `When she opens "Kindred" from the list`, `Then she is on the page of a new reading`,
   `Then she sees the link "X"`, `Then its status is "Finished"`, `Then the page is about "X"`
 - `Given Alice may not change or delete books`, `Given Alice may not see the published date of books`,
+  `Given Alice may not look at or change layouts`,
   `Then she is offered|is not offered to edit it`, `Then she is not offered to delete any of them`,
   `Then the books have no column for the published date`
-- `When Alice opens the books tab of "X"`, `When she adds a new one from the tab`
+- `When Alice opens the books tab of "X"`, `Then the page has a books tab`, `When she adds a new one from the tab`
 - `When she creates the book "X" on the spot`, `Then only the form for the book is still open`
 - `When Alice runs "Mark finished" on "X" and confirms|but declines "<question>"`,
   `When Alice opens the actions menu of "X"|of the readings list`,
@@ -33,6 +34,7 @@ actions, history, notes and live updates.
 
 import re
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 from pytest_bdd import given, then, when
 
@@ -78,10 +80,13 @@ def change_metadata(world, model, change):
     permissions is told about a record type is made up on its way to the app."""
 
     def answer(route):
-        response = route.fetch()
-        metadata = response.json()
-        change(metadata)
-        route.fulfill(response=response, json=metadata)
+        try:
+            response = route.fetch()
+            metadata = response.json()
+            change(metadata)
+            route.fulfill(response=response, json=metadata)
+        except PlaywrightError:
+            pass  # The scenario ended while the page was still asking.
 
     world.page.route(f"**/api/v1/{model}/metadata/**", answer)
 
@@ -89,6 +94,14 @@ def change_metadata(world, model, change):
 @given(phrase("{name:Actor} may not change or delete {model:Model}"))
 def may_not_change_or_delete(world, model):
     change_metadata(world, model, lambda metadata: metadata.update(can_change=False, can_delete=False))
+
+
+@given(phrase("{name:Actor} may not look at or change layouts"))
+def may_not_use_layouts(world):
+    """Layouts are refused to her, and every record type's description says she
+    may not edit or create its layout. The layout itself still comes with it."""
+    world.page.route("**/api/v1/LAY/**", lambda route: route.fulfill(status=403, json={"detail": "Forbidden"}))
+    change_metadata(world, "*", lambda metadata: metadata.update(can_edit_layout=False))
 
 
 @given(phrase("{name:Actor} may not see the {field:Words} of {model:Model}"))
@@ -161,6 +174,12 @@ def opens_a_related_tab(world, model, label):
     world.open(label)
     plural = world.api.metadata(model)["verbose_name_plural"]
     world.banner.get_by_role("tab", name=re.compile(rf"^{plural}")).click()
+
+
+@then(phrase("the page has a {model:Model} tab"))
+def has_a_related_tab(world, model):
+    plural = world.api.metadata(model)["verbose_name_plural"]
+    expect(world.banner.get_by_role("tab", name=re.compile(rf"^{plural}"))).to_be_visible()
 
 
 @when(phrase("{name:Actor} adds a new one from the tab"))

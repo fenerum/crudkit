@@ -27,6 +27,13 @@ The description of a record type (what forms are built from)
 - `Then the description shows them in the activity with:` a `| what | value |` table
   (icon, words, fields, then runs, replies, attachments)
 
+The saved layout of a record type (how its pages and forms are arranged)
+- `Given customers are laid out in the rows:` (a table, one row per row on the page)
+- `Given that layout was deleted`
+- `Then the description lays them out in the rows:` / `Then the description has no saved layout`
+- `Then the description offers editing the layout` / `does not offer editing the layout`
+- `Then the description offers creating a layout` / `does not offer creating a layout`
+
 The description of one record (what the assistant reads)
 - `When the assistant describes "Acme" for Alice`
 - `Then the record description gives the status as "active"`
@@ -41,10 +48,10 @@ from parse import with_pattern
 from pytest_bdd import given, then, when
 
 from crudkit.fields import ICON_NAMES, FieldChoiceField, IconField, ModelField
-from crudkit.models import EmailWYSIWYGEditorField, WYSIWYGEditorField
-from crudkit.utils import get_model_types
+from crudkit.models import EmailWYSIWYGEditorField, Layout, WYSIWYGEditorField
+from crudkit.utils import get_model_types, get_system_user
 from crudkit_api.metadata import build_instance_metadata
-from tests.bdd.steps.records import field_name
+from tests.bdd.steps.records import _rows, field_name
 from tests.bdd.world import model_named, split_list
 from tests.bdd.world import phrase as world_phrase
 
@@ -317,3 +324,40 @@ def shows_in_the_activity(world, datatable):
                 "replies": "yes" if entry["reply"] else "no",
             }[what]
             assert shown == value, (what, shown)
+
+
+# The saved layout of a record type
+
+
+@given(phrase("{model:Model} are laid out in the rows:"))
+def laid_out(world, model, datatable):
+    by = get_system_user()
+    world.layout = Layout.objects.create(model=model.TYPE_ID, fields=_rows(datatable), created_by=by, updated_by=by)
+
+
+@given(phrase("that layout was deleted"))
+def layout_deleted(world):
+    world.layout.soft_delete()
+
+
+@then(phrase("the description lays them out in the rows:"))
+def lays_out(world, datatable):
+    layout = _description(world)["layout"]
+    assert layout is not None and layout["fields"] == _rows(datatable), layout
+
+
+@then(phrase("the description has no saved layout"))
+def no_layout(world):
+    assert _description(world)["layout"] is None, _description(world)["layout"]
+
+
+@then(phrase("the description offers editing the layout"))
+@then(phrase("the description offers creating a layout"))
+def offers_editing_layout(world):
+    assert _description(world)["can_edit_layout"] is True
+
+
+@then(phrase("the description does not offer editing the layout"))
+@then(phrase("the description does not offer creating a layout"))
+def does_not_offer_editing_layout(world):
+    assert _description(world)["can_edit_layout"] is False

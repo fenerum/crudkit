@@ -328,11 +328,6 @@ export default function Detail() {
     queryFn: () => client.metadata(type),
   });
 
-  const layoutsQuery = useQuery({
-    queryKey: ['layouts', type],
-    queryFn: () => client.list('LAY', { model: type }),
-  });
-
   // The API hides deleted records unless asked for them; those open with a
   // banner offering to restore them.
   const objectQuery = useQuery({
@@ -356,12 +351,6 @@ export default function Detail() {
     onError: (error: any) => toast.error(`Restore failed: ${formatApiError(error)}`),
   });
 
-  let layoutData: any = null;
-  if (!layoutsQuery.isPending && layoutsQuery.data) {
-    const layouts = layoutsQuery.data?.isPaginated ? layoutsQuery.data.results : layoutsQuery.data;
-    if (Array.isArray(layouts) && layouts.length > 0) layoutData = layouts[0];
-  }
-
   const object = objectQuery.data;
   const metadata = metadataQuery.data;
   // The tools offered on this kind of record: each gets a tab, and a menu entry opening it on its own page.
@@ -370,14 +359,14 @@ export default function Detail() {
     () => (object?.deleted ? [] : (artifacts || []).filter((tool) => tool.record_types.includes(type))),
     [artifacts, object?.deleted, type],
   );
-  const layout = layoutData;
+  // The type's saved layout comes with its metadata, so people who may see
+  // the record but not layouts get it too.
+  const layout = metadata?.layout || null;
   const ready =
     !objectQuery.isPending &&
     !metadataQuery.isPending &&
-    !layoutsQuery.isPending &&
     !objectQuery.isError &&
     !metadataQuery.isError &&
-    !layoutsQuery.isError &&
     object &&
     metadata;
 
@@ -403,16 +392,18 @@ export default function Detail() {
         onSelect: () => navigate(`/tools/${tool.slug}?record=${id}`),
       });
     });
-    items.push({
-      label: layout ? 'Edit layout' : 'Create layout',
-      icon: 'edit-3',
-      onSelect: () =>
-        navigate(
-          layout
-            ? url(layout.id, 'edit', { next: currentUrl })
-            : url('LAY', 'create', { model: metadata.type, next: currentUrl }),
-        ),
-    });
+    if (metadata.can_edit_layout) {
+      items.push({
+        label: layout ? 'Edit layout' : 'Create layout',
+        icon: 'edit-3',
+        onSelect: () =>
+          navigate(
+            layout
+              ? url(layout.id, 'edit', { next: currentUrl })
+              : url('LAY', 'create', { model: metadata.type, next: currentUrl }),
+          ),
+      });
+    }
     items.push({
       label: 'History',
       icon: 'history',
@@ -432,10 +423,10 @@ export default function Detail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, metadata, layout, currentUrl, id, object, navigate, tools]);
 
-  if (objectQuery.isPending || metadataQuery.isPending || layoutsQuery.isPending) {
+  if (objectQuery.isPending || metadataQuery.isPending) {
     return <div className="px-1 py-6 text-sm text-fg-3 animate-pulse">Loading…</div>;
   }
-  if (objectQuery.isError || metadataQuery.isError || layoutsQuery.isError) {
+  if (objectQuery.isError || metadataQuery.isError) {
     return <div className="px-1 py-6 text-sm text-danger">Couldn&apos;t load this record.</div>;
   }
 

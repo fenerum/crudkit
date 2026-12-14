@@ -5,8 +5,7 @@
 //   ['detail', model, id]        single-object queries
 //   ['history', model, id]       an object's change history
 //   ['views',  model]            view configs for a target model
-//   ['metadata', model]          model metadata
-//   ['layouts',  model]          layout configs
+//   ['metadata', model]          model metadata, with the type's saved layout
 //
 // `invalidateModel(qc, model)` invalidates every query keyed off `model` so that
 // any list, detail, or view-config that depends on it refetches.

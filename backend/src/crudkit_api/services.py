@@ -23,11 +23,21 @@ from crudkit.authorization import (
     get_authorized_queryset,
     has_model_permission,
     has_object_permission,
+    people_with_access,
     require_action_permission,
     require_object_permission,
     requires_approval,
 )
-from crudkit.field_access import hidden_fields, require_editable_fields, visible_changes
+from crudkit.field_access import (
+    declared,
+    feed_access,
+    feed_restriction,
+    field_level,
+    hidden_fields,
+    may_read_feed,
+    require_editable_fields,
+    visible_changes,
+)
 from crudkit.models import (
     ChangeLog,
     FeedItem,
@@ -169,6 +179,39 @@ def get_changelog(instance, limit: int = 20, user=None) -> list[dict[str, Any]]:
         }
         for cl in qs
     ]
+
+
+def get_access(instance, user) -> dict[str, Any]:
+    """The Permissions tab of `instance`: who may see it and what each may do
+    with it, its restricted fields and its activity. Only the restricted fields
+    `user` may see themselves are listed."""
+    model = instance.__class__
+    hidden = hidden_fields(user, model)
+    fields = {name: level for name, level in declared(model).items() if name not in hidden}
+    restricted_feed = feed_restriction(model) is not None and may_read_feed(user, model)
+    people = []
+    for row in people_with_access(instance):
+        person = row["user"]
+        people.append(
+            {
+                "id": person.pk,
+                "label": person.get_full_name() or person.get_username(),
+                "view": row["view"],
+                "change": row["change"],
+                "delete": row["delete"],
+                "superuser": row["superuser"],
+                "groups": row["groups"],
+                "direct": row["direct"],
+                "owner": row["owner"],
+                "fields": {name: field_level(person, model, name, level) for name, level in fields.items()},
+                "activity": feed_access(person, model) if restricted_feed else None,
+            }
+        )
+    return {
+        "people": people,
+        "restricted_fields": list(fields),
+        "restricted_activity": restricted_feed,
+    }
 
 
 def get_history(instance, limit: int = 200, user=None) -> list[dict[str, Any]]:

@@ -33,3 +33,8 @@ Feature: Record pages
     When Alice opens the actions menu of "Octavia E. Butler"
     Then she is not offered to edit it
     And the menu does not offer "Delete"
+
+  Scenario: The Permissions tab shows who may see the record and what they may do
+    Given a reading "Diary"
+    When Alice looks at who has access to "Diary"
+    Then she is among the people with access, who may "View, change and delete" as "Superuser"

@@ -114,6 +114,12 @@ def _access(user, model, name: str, level: str) -> str | None:
     return None
 
 
+def field_level(user, model, name: str, level: str) -> str | None:
+    """What `user` may do with the restricted field `name` of `model`, declared
+    as `level`: "edit", "view" or None (hidden)."""
+    return _access(user, model, name, level)
+
+
 def feed_access(user, model) -> str | None:
     """What `user` may do with the activity (notes, feed entries and work
     logs) of `model`'s records: "edit" (read and add), "view" (read) or None."""

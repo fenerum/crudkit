@@ -42,13 +42,13 @@ export function invalidateChangedModels(qc: QueryClient, models: Iterable<string
     qc.invalidateQueries({ queryKey: ['inline-count', model] });
     qc.invalidateQueries({ queryKey: ['inline-list', model] });
     qc.invalidateQueries({ queryKey: ['inline-feed', model] });
-    // Saved-view and layout queries are keyed by their target model, which
-    // the hint doesn't carry.
+    // Saved-view queries are keyed by their target model, which the hint
+    // doesn't carry. A type's layout comes with its metadata.
     if (model === 'VIW') {
       qc.invalidateQueries({ queryKey: ['view'] });
       qc.invalidateQueries({ queryKey: ['views'] });
     }
-    if (model === 'LAY') qc.invalidateQueries({ queryKey: ['layouts'] });
+    if (model === 'LAY') qc.invalidateQueries({ queryKey: ['metadata'] });
     if (model === 'WLG') qc.invalidateQueries({ queryKey: ['activeWorkLog'] });
   }
   qc.invalidateQueries({ queryKey: ['widgets'] });

@@ -38,20 +38,9 @@ export function useCrudForm({ type, defaultValues = {} }) {
     queryFn: () => client.metadata(type),
   });
 
-  const layoutsQuery = useQuery({
-    queryKey: ['layouts', type],
-    queryFn: () => client.list('LAY', { model: type }),
-  });
-
-  let layoutData = null;
-  if (!layoutsQuery.isPending && layoutsQuery.data) {
-    const layouts = layoutsQuery.data?.isPaginated
-      ? layoutsQuery.data.results
-      : layoutsQuery.data;
-    if (Array.isArray(layouts) && layouts.length > 0) {
-      layoutData = layouts[0];
-    }
-  }
+  // The type's saved layout comes with its metadata, so people who may use
+  // the form but not see layouts get it too.
+  const layoutData = metadataQuery.data?.layout || null;
 
   const getFieldPairs = () => {
     if (!metadataQuery.data) return [];
@@ -88,14 +77,13 @@ export function useCrudForm({ type, defaultValues = {} }) {
 
   const getFormData = () => methods.getValues();
 
-  const isLoading = metadataQuery.isPending || layoutsQuery.isPending;
-  const isError = metadataQuery.isError || layoutsQuery.isError;
-  const errorMessage = metadataQuery.error?.message || layoutsQuery.error?.message;
+  const isLoading = metadataQuery.isPending;
+  const isError = metadataQuery.isError;
+  const errorMessage = metadataQuery.error?.message;
 
   return {
     client,
     metadataQuery,
-    layoutsQuery,
     errors,
     setErrors,
     handleMutationError,

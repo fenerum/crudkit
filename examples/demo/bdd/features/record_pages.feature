@@ -27,9 +27,26 @@ Feature: Record pages
     When Alice opens the actions menu of "Octavia E. Butler"
     Then she is offered to edit it
     And the menu offers "Delete"
+    And the menu offers "Edit layout"
 
   Scenario: Someone who may only look at a record is not offered to change or delete it
     Given Alice may not change or delete authors
     When Alice opens the actions menu of "Octavia E. Butler"
     Then she is not offered to edit it
     And the menu does not offer "Delete"
+
+  Scenario: Someone who may not look at layouts still sees the page in its saved layout
+    Given Alice may not look at or change layouts
+    When Alice opens "Octavia E. Butler"
+    Then the page is about "Octavia E. Butler"
+    And the page has a books tab
+
+  Scenario: Someone who may not change layouts is not offered to edit the layout
+    Given Alice may not look at or change layouts
+    When Alice opens the actions menu of "Octavia E. Butler"
+    Then the menu does not offer "Edit layout"
+
+  Scenario: Someone who may not look at layouts can still edit a record
+    Given Alice may not look at or change layouts
+    When Alice edits "Kindred"
+    Then the form asks for the published date

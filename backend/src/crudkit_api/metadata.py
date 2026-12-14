@@ -18,7 +18,7 @@ from crudkit.authorization import get_authorized_queryset, has_model_permission
 from crudkit.dependencies import get_dependent_fields
 from crudkit.field_access import EDIT, field_access, may_add_to_feed, may_read_feed
 from crudkit.fields import ModelField
-from crudkit.models import ExternalObject, FeedItem, attachment_fields, get_feed_entry
+from crudkit.models import ExternalObject, FeedItem, Layout, attachment_fields, get_feed_entry
 from crudkit.utils import get_model_types
 from crudkit_api import imports
 from crudkit_api.records import SKIPPED_FIELDS, fk_display_field
@@ -199,6 +199,32 @@ def build_model_metadata(model, user=None) -> dict[str, Any]:
             }
             for action, func in model()._actions.items()
         ],
+    }
+
+
+def layout_metadata(model, user=None) -> dict[str, Any]:
+    """The saved layout that records of `model` are shown with. A layout is part
+    of how a record type is presented, so anyone who may view the type gets it
+    here, without needing permission to view layouts. Fields the person may not
+    see are left out of it, as they are of the description. Whether they may
+    edit (or create) the layout is still their permission on layouts."""
+    layout = Layout.objects.filter(model=model.TYPE_ID, deleted=False).order_by("pk").first()
+    if layout is None:
+        return {"layout": None, "can_edit_layout": has_model_permission(user, Layout, "add")}
+    access = field_access(user, model)
+
+    def seen(entry):
+        # A layout lists field names, or rows of them.
+        if isinstance(entry, list):
+            return [name for name in entry if access.get(name, EDIT)] or None
+        return entry if access.get(entry, EDIT) else None
+
+    fields = layout.fields
+    if isinstance(fields, list):
+        fields = [kept for kept in map(seen, fields) if kept is not None]
+    return {
+        "layout": {"id": layout.pk, "fields": fields, "inlines": layout.inlines},
+        "can_edit_layout": has_model_permission(user, Layout, "change"),
     }
 
 

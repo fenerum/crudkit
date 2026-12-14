@@ -45,16 +45,16 @@ describe('invalidateChangedModels', () => {
     const qc = new QueryClient();
     qc.setQueryData(['view', 'RDG', 'VIW1', 1], {});
     qc.setQueryData(['views', 'RDG'], {});
-    qc.setQueryData(['layouts', 'RDG'], {});
+    qc.setQueryData(['metadata', 'RDG'], {});
     invalidateChangedModels(qc, ['VIW']);
     expect(staleKeys(qc)).toEqual([JSON.stringify(['view', 'RDG', 'VIW1', 1]), JSON.stringify(['views', 'RDG'])]);
   });
 
-  test('a layout change refreshes layout queries of every model', () => {
+  test('a layout change refreshes the metadata of every model, which carries its layout', () => {
     const qc = new QueryClient();
-    qc.setQueryData(['layouts', 'RDG'], {});
+    qc.setQueryData(['metadata', 'RDG'], {});
     qc.setQueryData(['views', 'RDG'], {});
     invalidateChangedModels(qc, ['LAY']);
-    expect(staleKeys(qc)).toEqual([JSON.stringify(['layouts', 'RDG'])]);
+    expect(staleKeys(qc)).toEqual([JSON.stringify(['metadata', 'RDG'])]);
   });
 });

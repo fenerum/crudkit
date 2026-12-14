@@ -99,6 +99,14 @@ for the requesting user `can_create`, `can_change` and `can_delete` (the
 model permissions), `inline_create`, and `feed_entries` (the kinds of entry
 they may add to the feed of a record of this type).
 
+The endpoint also carries the type's saved `layout` (`id`, `fields`,
+`inlines`, or `null` when none is saved), which record pages and forms are
+arranged by. It comes with the metadata so that anyone who may view the type
+gets it, without needing view permission on layouts; fields the person may
+not see are left out of it. `can_edit_layout` says whether they may change
+that layout, or add one when there is none, which is still their Django
+permission on layouts.
+
 Actions are model methods decorated with `@crm_action("Verbose name")`
 (`crudkit.decorators`); they show up as buttons in the UI and are invoked via
 `POST /api/v1/<TYPE_ID>/<pk>/action/`. Each action in the metadata carries

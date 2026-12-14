@@ -35,7 +35,7 @@ from crudkit.field_access import require_feed_add
 from crudkit.models import BaseCrudKitModel, ChangeLog, ExternalObject, ck_id_regex, get_feed_entry, parse_ck_id
 from crudkit.utils import get_model_types
 from crudkit_api import imports
-from crudkit_api.metadata import build_model_metadata
+from crudkit_api.metadata import build_model_metadata, layout_metadata
 from crudkit_api.permissions import CrudKitModelPermissions
 from crudkit_api.serializers import GenericSerializer, get_serializer, record_from_ck_id
 from crudkit_api.services import (
@@ -500,7 +500,9 @@ class GenericViewSet(AuditedViewMixin, viewsets.ModelViewSet):
 
     @action(detail=False)
     def metadata(self, request):
-        return Response(build_model_metadata(self.queryset.model, request.user))
+        assert self.queryset is not None
+        model = self.queryset.model
+        return Response({**build_model_metadata(model, request.user), **layout_metadata(model, request.user)})
 
 
 class ChangeSetRevertView(AuditedViewMixin, APIView):

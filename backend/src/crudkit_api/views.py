@@ -45,6 +45,7 @@ from crudkit_api.services import (
     bulk_delete,
     bulk_patch,
     delete_record,
+    get_access,
     get_history,
     perform_tracked_action,
     restore_object,
@@ -121,7 +122,7 @@ class GenericViewSet(AuditedViewMixin, viewsets.ModelViewSet):
         if (
             hasattr(self.queryset.model, "deleted")
             and not self.request.GET.get("deleted", False)
-            and self.action not in ("history", "restore")
+            and self.action not in ("history", "permissions", "restore")
         ):
             queryset = queryset.filter(deleted=False)
         search = self.request.GET.get("_q", False)
@@ -467,6 +468,15 @@ class GenericViewSet(AuditedViewMixin, viewsets.ModelViewSet):
         if not has_model_permission(request.user, ChangeLog, "view"):
             raise PermissionDenied("You may not view change history.")
         return Response(get_history(self.get_object(), user=request.user))
+
+    @action(detail=True)
+    def permissions(self, request, pk=None):
+        # Who else may see the record is for the people who may change it, so
+        # they know who sees what they write.
+        instance = self.get_object()
+        if not has_object_permission(request.user, instance, "change"):
+            raise PermissionDenied("You may not see who has access to this record.")
+        return Response(get_access(instance, request.user))
 
     @action(["POST"], detail=True)
     def restore(self, request, pk=None):

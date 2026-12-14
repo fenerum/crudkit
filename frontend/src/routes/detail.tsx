@@ -7,6 +7,7 @@ import DetailPane from '../../components/DetailPane';
 import InlineList from '../../components/InlineList';
 import Feed from '../../components/Feed';
 import History from '../../components/History';
+import Permissions from '../../components/Permissions';
 import { invalidateObject } from '../../data/invalidate';
 import { formatApiError } from '../../utils/apiErrors';
 import generateFieldPairs from '../../utils/fieldpairs';
@@ -114,6 +115,8 @@ function DetailWebTabs({ fieldPairs, object, metadata, layout, type, id, tools, 
   otherInlines.forEach(([mdl]: any) => tabIds.push(`inline-${mdl}`));
   tools.forEach((tool: any) => tabIds.push(`tool-${tool.slug}`));
   tabIds.push('history');
+  // Who has access is for the people who may change the record.
+  if (metadata?.can_change) tabIds.push('permissions');
 
   const defaultTab = 'properties';
   const tabParam = searchParams.get('tab');
@@ -185,6 +188,17 @@ function DetailWebTabs({ fieldPairs, object, metadata, layout, type, id, tools, 
       >
         <span>History</span>
       </button>
+      {metadata?.can_change && (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'permissions'}
+          className={`ck-tab ${tab === 'permissions' ? 'is-on' : ''}`}
+          onClick={() => setTab('permissions')}
+        >
+          <span>Permissions</span>
+        </button>
+      )}
     </div>
   );
 
@@ -247,6 +261,7 @@ function DetailWebTabs({ fieldPairs, object, metadata, layout, type, id, tools, 
           <ArtifactTool key={`${tool.slug}:${id}`} slug={tool.slug} record={id} />
         ))}
         {tab === 'history' && <History type={type} id={id} metadata={metadata} />}
+        {tab === 'permissions' && <Permissions type={type} id={id} metadata={metadata} />}
       </div>
     </>
   );
@@ -418,6 +433,13 @@ export default function Detail() {
       icon: 'history',
       onSelect: () => navigate(`${currentUrl}?tab=history`),
     });
+    if (metadata.can_change) {
+      items.push({
+        label: 'Permissions',
+        icon: 'lock',
+        onSelect: () => navigate(`${currentUrl}?tab=permissions`),
+      });
+    }
     if (metadata.can_delete && !object.deleted) {
       items.push({
         label: 'Delete',

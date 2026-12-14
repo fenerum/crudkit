@@ -437,6 +437,26 @@ record and a permission naming that record's own model; for anything else
 (no object, another model's permission, a field permission) it says no and
 leaves the answer to `ModelBackend`.
 
+### Who has access
+
+A record's Permissions tab, next to History
+(`GET /api/v1/<TYPE>/<pk>/permissions/`), lists every active person who may
+view the record: what each may do with it (view, change, delete), why (being a
+superuser, the groups that give them one of the model's permissions, a
+permission of their own, or having created it under `owner_access`), and for
+each restricted field and restricted activity whether they may change it, only
+see it, or not see it. Only people who may change the record may read it, and
+it lists only the restricted fields the reader may see themselves.
+
+It is worked out from Django's tables, not a separate list: the people asked
+are the superusers, those holding one of the model's permissions directly or
+through a group, and the record's creator under `owner_access`. Each is then
+put through `has_object_permission`, so row rules count as everywhere else.
+Permissions a custom authentication backend grants without Django's tables are
+not found. `ModelBackend`'s permission cache is filled for everyone at once, so
+the cost does not grow with the number of people (row rules that query per
+person still do).
+
 ## Restricted fields
 
 Model permissions decide who may see and change a record type. Field

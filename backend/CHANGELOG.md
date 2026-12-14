@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- New Permissions tab on a record's page, next to History: everyone who may see the record, what
+  each may do with it (view, change, delete) and why (superuser, a group, a permission of their
+  own, or having created it), plus who may change, only see, or not see each restricted field and
+  the record's activity. Worked out from Django's users, groups and permissions and the model's row
+  rules, so it matches what the app enforces. Only people who may change the record see the tab.
+  API: `GET /api/v1/<TYPE>/<pk>/permissions/`; in code, `crudkit.authorization.people_with_access`.
+
 ## 0.12.2 (2026-12-11)
 
 - Fix change log entries, notes, external ids and work logs (`CHG`, `FEI`, `EXT`, `WLG`) getting

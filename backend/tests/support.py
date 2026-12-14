@@ -11,3 +11,13 @@ def grant(user, model, *actions):
             codename__in=[f"{action}_{model._meta.model_name}" for action in actions],
         )
     )
+
+
+def grant_group(group, model, *actions):
+    """Give ``group`` the ``<action>_<model>`` permissions."""
+    group.permissions.add(
+        *Permission.objects.filter(
+            content_type__app_label=model._meta.app_label,
+            codename__in=[f"{action}_{model._meta.model_name}" for action in actions],
+        )
+    )

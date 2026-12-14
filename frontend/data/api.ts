@@ -395,6 +395,10 @@ export default class CrudKitAPIClient {
     return await this.httpGet(`api/v1/${modelName}/${id}/history/`).then((r) => r.json());
   }
 
+  async permissions(modelName: string, id: string) {
+    return await this.httpGet(`api/v1/${modelName}/${id}/permissions/`).then((r) => r.json());
+  }
+
   async restore(modelName: string, id: string) {
     return await this.httpPost(`api/v1/${modelName}/${id}/restore/`).then(withChangeSet);
   }

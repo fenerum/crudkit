@@ -94,6 +94,8 @@ class Ticket(BaseCrudKitModel):
 `import_match_fields`, `celebrate`, `feed_entry`, `restricted_fields`, `restricted_feed`, `dependent_fields`,
 `default_inlines`, and the hooks `get_authorized_queryset(user, queryset, action)` (row rules;
 `action` is `view`/`add`/`change`/`delete`) and `has_action_permission(user, instance, action_name)`.
+Grant access with Django groups and permissions, not a custom backend: the record page's Permissions
+tab (who may see a record and why) reads Django's tables and runs the row rules for each person.
 
 ## Actions
 

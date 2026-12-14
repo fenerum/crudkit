@@ -165,3 +165,104 @@ def requires_approval(model: type[Model], action: str | None = None, fields=None
         return True
     approval_fields = getattr(getattr(model, "CrudKitSettings", None), "approval_fields", [])
     return bool(fields and set(approval_fields) & set(fields))
+
+
+RECORD_ACTIONS = ("view", "change", "delete")
+
+
+def _may(user, instance: Model, action: str) -> bool:
+    """`has_object_permission`, without its query where nothing narrows the rows."""
+    model = instance.__class__
+    if not has_model_permission(user, model, action):
+        return False
+    if getattr(user, "is_superuser", False):
+        return True
+    owner_only = _owner_access(model, action) and not _has_django_permission(user, model, action)
+    if not owner_only and not has_row_rules(model):
+        return True
+    return has_object_permission(user, instance, action)
+
+
+def people_with_access(instance) -> list[dict]:
+    """Who may get `instance`, and what each may do with it, as the API decides:
+    `[{"user", "view", "change", "delete", "superuser", "groups", "direct",
+    "owner"}]`, active people only, each allowed at least to view it.
+
+    Built on Django's own permissions: the people asked are the superusers,
+    those holding one of the model's view, change or delete permissions
+    directly or through a group, and, for a model with `owner_access`, whoever
+    created the record. Each is then asked `has_object_permission`, so row
+    rules and owner access apply as everywhere else. `groups` names the groups
+    that give them one of those permissions, `direct` whether they hold one
+    themselves and `owner` whether they have it as the record's creator.
+    Permissions a custom authentication backend grants without Django's tables
+    are not found.
+
+    ModelBackend's per-person permission cache is filled for everyone in three
+    queries, so `user.has_perm` (here, in row rules and in field checks) costs
+    no query per person."""
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import Group, Permission
+
+    User = get_user_model()
+    model = instance.__class__
+    opts = instance._meta
+    content_type = ContentType.objects.get_for_model(model)
+    names = {f"{action}_{opts.model_name}": action for action in RECORD_ACTIONS}
+    model_perms = Permission.objects.filter(content_type=content_type, codename__in=names)
+
+    wanted = Q(is_superuser=True) | Q(user_permissions__in=model_perms) | Q(groups__permissions__in=model_perms)
+    creator_id = getattr(instance, "created_by_id", None)
+    if _owner_access(model, "view") and creator_id is not None:
+        wanted |= Q(pk=creator_id)
+    people = list(User._default_manager.filter(wanted, is_active=True).distinct().order_by(User.USERNAME_FIELD))
+
+    ids = [person.pk for person in people]
+    own: dict = {pk: set() for pk in ids}
+    from_groups: dict = {pk: set() for pk in ids}
+    member_of: dict = {pk: set() for pk in ids}
+    for user_id, app_label, codename in User.user_permissions.through.objects.filter(user_id__in=ids).values_list(
+        "user_id", "permission__content_type__app_label", "permission__codename"
+    ):
+        own[user_id].add(f"{app_label}.{codename}")
+    group_perms: dict = {}
+    group_names: dict = {}
+    for group_id, name, app_label, codename in (
+        Group.objects.filter(user__in=ids)
+        .distinct()
+        .values_list("pk", "name", "permissions__content_type__app_label", "permissions__codename")
+    ):
+        group_names[group_id] = name
+        if codename is not None:
+            group_perms.setdefault(group_id, set()).add(f"{app_label}.{codename}")
+    for user_id, group_id in User.groups.through.objects.filter(user_id__in=ids).values_list("user_id", "group_id"):
+        member_of[user_id].add(group_id)
+        from_groups[user_id] |= group_perms.get(group_id, set())
+
+    model_perm_names = {f"{opts.app_label}.{codename}" for codename in names}
+    out = []
+    for person in people:
+        if not person.is_superuser:
+            # The caches ModelBackend fills on first use, filled for everyone at once.
+            person._user_perm_cache = own[person.pk]
+            person._group_perm_cache = from_groups[person.pk]
+            person._perm_cache = own[person.pk] | from_groups[person.pk]
+        allowed = {action: _may(person, instance, action) for action in RECORD_ACTIONS}
+        if not allowed["view"]:
+            continue
+        granting = sorted(
+            group_names[group_id]
+            for group_id in member_of[person.pk]
+            if group_perms.get(group_id, set()) & model_perm_names
+        )
+        out.append(
+            {
+                "user": person,
+                **allowed,
+                "superuser": person.is_superuser,
+                "groups": granting,
+                "direct": bool(own[person.pk] & model_perm_names),
+                "owner": _owner_access(model, "view") and person.pk == creator_id,
+            }
+        )
+    return out

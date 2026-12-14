@@ -17,6 +17,8 @@ actions, history, notes and live updates.
 - `Given Alice renamed "X" to "Y"`, `When she reverts her latest change in the history of "X"`,
   `Then the history shows the revert`, `When she undoes it from the notification`,
   `When she restores "X" from its page`, `Then "X" is not marked as deleted`
+- `When Alice looks at who has access to "X"` (the Permissions tab),
+  `Then she is among the people with access, who may "View, change and delete" as "Superuser"`
 - `When Alice posts the note "N" on "X"`, `Then the feed shows "N"`
 - `Then the composer offers "Note", "Call" and "Email"`, `When Alice logs a call "C" on "X"`,
   `Then the feed shows the call "C"`
@@ -273,6 +275,22 @@ def reverts_latest_change(world, label):
 @then("the history shows the revert")
 def history_shows_revert(world):
     expect(world.page.get_by_test_id("history-batch").first.get_by_text("Undo")).to_be_visible()
+
+
+# Who has access
+
+
+@when(phrase('{name:Actor} looks at who has access to "{label:Q}"'))
+def looks_at_access(world, label):
+    world.open(label)
+    world.page.get_by_role("tab", name="Permissions").click()
+
+
+@then(phrase('{name:Actor} is among the people with access, who may "{may:Q}" as "{reason:Q}"'))
+def among_people_with_access(world, may, reason):
+    me = world.main.get_by_role("row").filter(has_text="(you)")
+    expect(me.get_by_role("cell").nth(1)).to_have_text(may)
+    expect(me.get_by_text(reason, exact=True)).to_be_visible()
 
 
 @when(phrase("{name:Actor} undoes it from the notification"))

@@ -60,6 +60,27 @@ Feature: Only some people may see or change a field
       Then it is rejected with "You may not change this field."
       And "Acme" still has email "legal@acme.test"
 
+    Scenario: Merging may not set the field without the permission
+      Given a customer "Acme dup" with email "dup@acme.test"
+      When Bob merges "Acme dup" into "Acme", taking:
+        | email | Acme dup |
+      Then it is forbidden
+      And "Acme" still has email "legal@acme.test"
+      And "Acme dup" is not deleted
+      When Alice merges "Acme dup" into "Acme", taking:
+        | email | Acme dup |
+      Then it succeeds
+      And "Acme" has email "dup@acme.test"
+
+    Scenario: Dragging cards may not renumber a field without the permission
+      Given only some people may change the sort order of topics
+      And Bob can view and change topics
+      And a topic "Bugs"
+      And a topic "Billing"
+      When Bob reorders the topics by sort order as "Billing" and "Bugs"
+      Then it is forbidden
+      And "Bugs" still has sort order "0"
+
     Scenario: A person who leaves the group loses what it gave them
       Given Alice is no longer in the group "Legal"
       When Alice changes the email of "Acme" to "deals@acme.test"
@@ -116,6 +137,43 @@ Feature: Only some people may see or change a field
       Then it succeeds
       And every row of the list shows only id, label and name
       And the view shows "Acme" and "Beta" in that order
+
+    Scenario Outline: A person may not save a view that filters by a field they can't see
+      Given Bob can view, add and change views
+      When Bob saves a view "Probe" of customers with:
+        | <kind> | <filter> |
+      Then it is rejected with "You may not filter by"
+      And there is no saved view "Probe"
+
+      Examples:
+        | kind         | filter                     |
+        | filter       | email = legal@acme.test    |
+        | filter       | email__startswith = legal@ |
+        | badge filter | email__startswith = legal@ |
+
+    Scenario: A person may not filter linked records by a field they can't see
+      Given Bob can view, add and change views
+      And Bob can view tickets
+      When Bob saves a view "Probe" of tickets with:
+        | fields | subject                              |
+        | filter | customer__email__startswith = legal@ |
+      Then it is rejected with "You may not filter by"
+
+    Scenario: A view shared by someone who may see the field still filters by it
+      Given a customer "Beta" with email "a@beta.test"
+      And Alice saved a view "Legal only" of customers with:
+        | filter | email__startswith = legal@ |
+      And Bob can view views
+      When Bob opens the view "Legal only"
+      Then the view shows "Acme"
+
+    Scenario: A view stops filtering by the field when its author may no longer see it
+      Given Alice saved a view "Legal only" of customers with:
+        | filter | email__startswith = legal@ |
+      And Bob can view views
+      And Alice is no longer in the group "Legal"
+      When Bob opens the view "Legal only"
+      Then it is rejected with "You may not filter by email__startswith."
 
     Scenario: The history does not give away old or new values of the field
       Given Bob can view change logs

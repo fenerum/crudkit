@@ -24,6 +24,7 @@ from crudkit.authorization import (
 )
 from crudkit.dependencies import get_dependent_fields
 from crudkit.field_access import EDIT, field_access
+from crudkit.lookups import sortable
 from crudkit.models import ChangeLog, View, ck_id_regex, parse_ck_id
 from crudkit.utils import get_model_types
 from crudkit_api import services
@@ -268,7 +269,7 @@ def list_records(
         _hidden(user, model)
     ):
         raise ValueError(f"Cannot order by {order_by!r}")
-    qs = order_queryset(qs, get_order_fields(view_obj, order_by))
+    qs = order_queryset(qs, sortable(user, model, get_order_fields(view_obj, order_by)))
     limit = min(max(int(limit or DEFAULT_LIMIT), 1), MAX_LIMIT)
     offset = max(int(offset or 0), 0)
     if fields:

@@ -29,9 +29,22 @@ Feature: Create records
 
   Scenario: A record created from another record's page is linked to it
     Given a topic "Billing"
+    And Alice can view topics
     When Alice creates a customer "Acme" prefilled with topic "Billing"
     Then it succeeds
     And "Acme" has topic "Billing"
+
+  Scenario: A new record is not linked to a record the person may not see
+    Given a topic "Billing"
+    When Alice creates a customer "Acme" prefilled with topic "Billing"
+    Then it succeeds
+    And "Acme" has topic ""
+
+  Scenario: A field only some people may change can't be prefilled by the rest
+    Given only some people may change the email of customers
+    When Alice creates a customer "Acme" prefilled with email "x@acme.test"
+    Then it succeeds
+    And "Acme" has email ""
 
   Scenario: Only the fields a type allows can be prefilled
     When Alice creates a customer "Acme" prefilled with status "churned"

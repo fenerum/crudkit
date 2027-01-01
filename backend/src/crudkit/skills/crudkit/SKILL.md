@@ -136,6 +136,9 @@ instance to open, a redirect, or nothing. For slow work, report progress with
   `restricted_fields` when only some people may see or change a field, and `restricted_feed` when
   only some people may read or add notes and tracked time on a record everyone may see (an employee
   directory).
+- Never pass a field name or lookup from a request straight to `.filter()` or `.order_by()`:
+  `name__startswith` and `owner__password` answer questions about values the person may not see. Use
+  `crudkit.lookups` (`apply_filter(queryset, field, comparator, value, user=...)`, `sortable(...)`).
 
 ## Tests
 

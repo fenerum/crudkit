@@ -30,7 +30,7 @@ class TestBasicFilter(TestCase):
         # Create test views with different ordering configurations
         self.view_with_order_by = View.objects.create(
             name="Test View with Order By",
-            model="TST",  # Test model
+            model="CUS",
             order_by="name",
             created_by=self.user,
             updated_by=self.user,
@@ -39,7 +39,7 @@ class TestBasicFilter(TestCase):
 
         self.view_with_group_by = View.objects.create(
             name="Test View with Group By",
-            model="TST",  # Test model
+            model="CUS",
             group_by="status",
             created_by=self.user,
             updated_by=self.user,
@@ -48,22 +48,22 @@ class TestBasicFilter(TestCase):
 
         self.view_with_pivot_by = View.objects.create(
             name="Test View with Pivot By",
-            model="TST",  # Test model
-            pivot_by="category",
+            model="CUS",
+            pivot_by="topic",
             created_by=self.user,
             updated_by=self.user,
-            fields=["id", "name", "status", "category"],  # Required field
+            fields=["id", "name", "status", "topic"],  # Required field
         )
 
         self.view_with_all = View.objects.create(
             name="Test View with All",
-            model="TST",  # Test model
+            model="CUS",
             order_by="name",
             group_by="status",
-            pivot_by="category",
+            pivot_by="topic",
             created_by=self.user,
             updated_by=self.user,
-            fields=["id", "name", "status", "category"],  # Required field
+            fields=["id", "name", "status", "topic"],  # Required field
         )
 
     def test_filter_with_api_order_by(self):
@@ -78,7 +78,7 @@ class TestBasicFilter(TestCase):
         class MockQuerySet:
             def __init__(self):
                 self.applied_order_by = None
-                self.model = type("Model", (), {"_meta": type("_meta", (), {"get_fields": lambda: []})})
+                self.model = Customer
 
             def order_by(self, *fields):
                 self.applied_order_by = fields
@@ -110,7 +110,7 @@ class TestBasicFilter(TestCase):
         class MockQuerySet:
             def __init__(self):
                 self.applied_order_by = None
-                self.model = type("Model", (), {"_meta": type("_meta", (), {"get_fields": lambda: []})})
+                self.model = Customer
 
             def order_by(self, *fields):
                 self.applied_order_by = fields
@@ -141,7 +141,7 @@ class TestBasicFilter(TestCase):
         class MockQuerySet:
             def __init__(self):
                 self.applied_order_by = None
-                self.model = type("Model", (), {"_meta": type("_meta", (), {"get_fields": lambda: []})})
+                self.model = Customer
 
             def order_by(self, *fields):
                 self.applied_order_by = fields
@@ -158,8 +158,8 @@ class TestBasicFilter(TestCase):
         # Check that order_by was applied with all fields in the correct order:
         # pivot_by, group_by, order_by (with case-insensitive name)
         self.assertEqual(len(result.applied_order_by), 3)
-        # First field should be category
-        self.assertEqual(result.applied_order_by[0], "category")
+        # First field should be topic
+        self.assertEqual(result.applied_order_by[0], "topic")
         # Second field should be status
         self.assertEqual(result.applied_order_by[1], "status")
         # Third field should be case-insensitive name
@@ -178,7 +178,7 @@ class TestBasicFilter(TestCase):
         class MockQuerySet:
             def __init__(self):
                 self.applied_order_by = None
-                self.model = type("Model", (), {"_meta": type("_meta", (), {"get_fields": lambda: []})})
+                self.model = Customer
 
             def order_by(self, *fields):
                 self.applied_order_by = fields
@@ -195,8 +195,8 @@ class TestBasicFilter(TestCase):
         # Check that order_by was applied with API parameter overriding view's order_by
         # but still including pivot_by and group_by from view
         self.assertEqual(len(result.applied_order_by), 3)
-        # First field should be category
-        self.assertEqual(result.applied_order_by[0], "category")
+        # First field should be topic
+        self.assertEqual(result.applied_order_by[0], "topic")
         # Second field should be status
         self.assertEqual(result.applied_order_by[1], "status")
         # Third field should be updated_at (not a text field, so no Lower())
@@ -214,7 +214,7 @@ class TestBasicFilter(TestCase):
         class MockQuerySet:
             def __init__(self):
                 self.applied_order_by = None
-                self.model = type("Model", (), {"_meta": type("_meta", (), {"get_fields": lambda: []})})
+                self.model = Customer
 
             def order_by(self, *fields):
                 self.applied_order_by = fields

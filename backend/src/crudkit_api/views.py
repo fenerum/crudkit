@@ -31,7 +31,7 @@ from crudkit.authorization import (
     has_model_permission,
     has_object_permission,
 )
-from crudkit.field_access import require_feed_add
+from crudkit.field_access import require_editable_fields, require_feed_add
 from crudkit.models import BaseCrudKitModel, ChangeLog, ExternalObject, ck_id_regex, get_feed_entry, parse_ck_id
 from crudkit.utils import get_model_types
 from crudkit_api import imports
@@ -266,8 +266,15 @@ class GenericViewSet(AuditedViewMixin, viewsets.ModelViewSet):
                 objects_by_id = {obj.id: obj for obj in [to_stay_obj, *other_objects]}
 
                 before = copy.copy(to_stay_obj)
+                editable = {f.name for f in to_stay_obj._meta.concrete_fields if f.editable and not f.primary_key}
+                if unknown := sorted(set(merge_fields) - editable):
+                    raise ValidationError(f"Cannot merge {', '.join(unknown)}")
+                require_editable_fields(request.user, type(to_stay_obj), merge_fields)
                 for field, value in merge_fields.items():
-                    setattr(to_stay_obj, field, getattr(objects_by_id[value], field))
+                    source = objects_by_id.get(value) if isinstance(value, str) else None
+                    if source is None:
+                        raise ValidationError(f"Cannot take {field} from {value!r}, which is not being merged")
+                    setattr(to_stay_obj, field, getattr(source, field))
                 to_stay_obj.updated_by = request.user
                 # The same model validation a PATCH gets (e.g. who an agent may run as).
                 dependencies.apply(to_stay_obj)
@@ -308,6 +315,7 @@ class GenericViewSet(AuditedViewMixin, viewsets.ModelViewSet):
             or not all(isinstance(pk, str) and ck_id_regex.fullmatch(pk) and pk[:3] == model.TYPE_ID for pk in ids)
         ):
             return Response({"errors": [f"Cannot reorder by {field_name!r}"]}, status=400)
+        require_editable_fields(request.user, model, [field_name])
 
         with transaction.atomic():
             objects = {obj.pk: obj for obj in self.filter_queryset(self.get_queryset()).filter(pk__in=ids)}

@@ -6,6 +6,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 
 from crudkit.authorization import get_authorized_queryset
 from crudkit.field_access import hidden_fields
+from crudkit.lookups import LookupRefused, apply_filter, sortable, unqueryable_fields
 from crudkit.models import View, parse_ck_id
 from crudkit.utils import get_model_types, resolve_variable_value
 
@@ -21,7 +22,7 @@ class BasicFilter(filters.BaseFilterBackend):
         view_obj = None
         if "_view" in request.query_params:
             view_obj = (
-                get_authorized_queryset(request.user, View.objects.all(), "view")
+                get_authorized_queryset(request.user, View.objects.select_related("created_by"), "view")
                 .filter(pk=request.query_params["_view"])
                 .first()
             )
@@ -30,14 +31,18 @@ class BasicFilter(filters.BaseFilterBackend):
             model_type_id = getattr(queryset.model, "TYPE_ID", None)
             if model_type_id and view_obj.model != model_type_id:
                 raise ValidationError("Saved view does not match this model.")
-            if "_badge" in request.query_params:
-                queryset = view_obj.badge_filter(queryset, request=request)
-            else:
-                queryset = view_obj.filter(queryset, request=request)
+            try:
+                if "_badge" in request.query_params:
+                    queryset = view_obj.badge_filter(queryset, request=request)
+                else:
+                    queryset = view_obj.filter(queryset, request=request)
+            except LookupRefused as exc:
+                raise ValidationError(str(exc)) from exc
         # A person may not filter by a field they can't see, or they could work
         # out its values; sorting by one is ignored. A saved view's own filters
-        # still apply: whoever shares a view decides what it lists.
-        hidden = hidden_fields(request.user, queryset.model)
+        # still apply if its author may see what they ask about: whoever shares
+        # a view decides what it lists.
+        hidden = hidden_fields(request.user, queryset.model) | unqueryable_fields(queryset.model)
         if blocked := sorted(hidden & {name.split("__")[0] for name in request.query_params}):
             raise ValidationError(f"You may not filter by {', '.join(blocked)}.")
         # Handle standard field filters
@@ -47,6 +52,8 @@ class BasicFilter(filters.BaseFilterBackend):
                 if type(field) is GenericForeignKey:
                     # Here we use the composite ID field to get the model and ID from the same field
                     field: GenericForeignKey = field
+                    if hidden & {field.ct_field, field.fk_field}:
+                        raise ValidationError(f"You may not filter by {field.name}.")
                     model_type, pk = parse_ck_id(value)
                     queryset = queryset.filter(
                         **{
@@ -55,15 +62,20 @@ class BasicFilter(filters.BaseFilterBackend):
                         }
                     )
                 else:
-                    queryset = queryset.filter(**{field.name: value})
+                    queryset = self._filter(request, queryset, field.name, value)
             elif f"{field.name}__isnull" in request.query_params:
                 value = request.query_params[f"{field.name}__isnull"] == "True"
-                queryset = queryset.filter(**{f"{field.name}__isnull": value})
+                queryset = self._filter(request, queryset, f"{field.name}__isnull", value)
 
         order_fields = get_order_fields(view_obj, request.query_params.get("_order_by"))
-        return order_queryset(
-            queryset, [name for name in order_fields if name.lstrip("-").split("__")[0] not in hidden]
-        )
+        return order_queryset(queryset, sortable(request.user, queryset.model, order_fields))
+
+    @staticmethod
+    def _filter(request, queryset, path, value):
+        try:
+            return apply_filter(queryset, path, "=", value, user=request.user)
+        except LookupRefused as exc:
+            raise ValidationError(str(exc)) from exc
 
 
 TEXT_FIELD_NAMES = {"name", "title", "label", "subject", "description", "text"}

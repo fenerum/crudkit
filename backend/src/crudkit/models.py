@@ -19,9 +19,10 @@ from django.utils.translation import gettext_lazy as _
 from phonenumber_field.phonenumber import PhoneNumber
 
 from crudkit import audit
-from crudkit.authorization import about_viewable_records, all_rows, viewable_type_ids
-from crudkit.field_access import ai_excluded_fields
+from crudkit.authorization import about_viewable_records, all_rows, get_authorized_queryset, viewable_type_ids
+from crudkit.field_access import ai_excluded_fields, read_only_fields
 from crudkit.fields import DEFAULT_CURRENCY, CurrencyField, IconField, ModelField
+from crudkit.lookups import COMPARATORS, LookupRefused, apply_filter, require_filter, resolve_value
 from crudkit.utils import generic_foreign_keys, get_model_types, get_system_user
 
 
@@ -385,11 +386,23 @@ class BaseCrudKitModel(models.Model):
 
     @classmethod
     def from_query_params(cls, params, kwargs=None):
+        """A new record with the `allowed_prefills` in `params` filled in, less the
+        fields its creator (`created_by`) may not set and the records they may not view."""
         instance = cls(**(kwargs if kwargs else {}))
+        user = instance.created_by if instance.created_by_id else None
+        read_only = read_only_fields(user, cls)
         for field in instance._meta.fields:
-            if field.name in params and field.name in cls.CrudKitSettings.allowed_prefills:
+            if (
+                field.name in params
+                and field.name in cls.CrudKitSettings.allowed_prefills
+                and field.name not in read_only
+            ):
                 if field.__class__ is models.ForeignKey:
-                    setattr(instance, field.name, field.related_model.objects.get(pk=params[field.name]))
+                    related = field.related_model.objects.all()
+                    if user is not None and getattr(field.related_model, "TYPE_ID", None):
+                        related = get_authorized_queryset(user, related, "view")
+                    if (record := related.filter(pk=params[field.name]).first()) is not None:
+                        setattr(instance, field.name, record)
                 else:
                     setattr(instance, field.name, params[field.name])
         return instance
@@ -574,7 +587,7 @@ class View(BaseCrudKitModel):
     TYPE_ID = "VIW"
 
     # Comparators understood by `filter()`.
-    FILTER_COMPARATORS = ("=", "!=", ">", ">=", "<", "<=")
+    FILTER_COMPARATORS = tuple(COMPARATORS)
 
     class ViewLayoutChoices(models.TextChoices):
         LIST = "list"
@@ -664,8 +677,8 @@ class View(BaseCrudKitModel):
                         {"fields": _(f"Field '{field_name}' does not exist on model '{self.model}'.")}
                     )
 
-        self._validate_filters("filters", self.filters, model_field_names)
-        self._validate_filters("badge_filters", self.badge_filters, model_field_names)
+        self._validate_filters("filters", self.filters, model_class)
+        self._validate_filters("badge_filters", self.badge_filters, model_class)
 
         # Validate order_by fields exist
         if self.order_by:
@@ -708,48 +721,43 @@ class View(BaseCrudKitModel):
                     {"fields": _("Quadrant views require at least 2 fields (first=X-axis, second=Y-axis).")}
                 )
 
-    def _validate_filters(self, key, filters, model_field_names):
+    def _validate_filters(self, key, filters, model_class):
+        """Each filter must be well formed, and ask only about what the person saving it may see."""
+        editor = self.updated_by if self.updated_by_id else None
+        model_field_names = [field.name for field in model_class._meta.fields]
         for field_spec in filters or []:
             if not isinstance(field_spec, list) or len(field_spec) != 3 or not isinstance(field_spec[0], str):
                 raise ValidationError({key: _("Filter format is invalid. Should be [field, comparator, value]")})
 
             field_name, comparator, _value = field_spec
-            # Skip validating field paths with relationships (field__subfield)
             if "__" not in field_name and field_name not in model_field_names:
                 raise ValidationError({key: _(f"Field '{field_name}' does not exist on model '{self.model}'.")})
             if comparator not in self.FILTER_COMPARATORS:
                 raise ValidationError({key: _(f"Unknown comparator '{comparator}'.")})
+            try:
+                require_filter(editor, model_class, field_name, comparator)
+            except LookupRefused as exc:
+                raise ValidationError({key: str(exc)}) from exc
 
     def filter(self, qs, request=None):
+        """`qs` narrowed by the view's filters, as the request's user may see it.
+        Raises LookupRefused (a ValueError) for a filter on something neither they
+        nor the view's author may see (see `crudkit.lookups`)."""
         return self._apply_filters(qs, self.filters, request)
 
     def badge_filter(self, qs, request=None):
         """The view's filters plus `badge_filters`: what the menu badge counts."""
         return self._apply_filters(self.filter(qs, request), self.badge_filters, request)
 
-    @staticmethod
-    def _apply_filters(qs, filters, request=None):
-        for field, comparator, value in filters or []:
-            # Resolve variables like ${user} if a request is provided
-            if request and isinstance(value, str):
-                from crudkit.utils import resolve_variable_value
-
-                value = resolve_variable_value(request, value)
-
-            if comparator == "=":
-                qs = qs.filter(**{field: value})
-            elif comparator == "!=":
-                qs = qs.exclude(**{field: value})
-            elif comparator == ">":
-                qs = qs.filter(**{f"{field}__gt": value})
-            elif comparator == ">=":
-                qs = qs.filter(**{f"{field}__gte": value})
-            elif comparator == "<":
-                qs = qs.filter(**{f"{field}__lt": value})
-            elif comparator == "<=":
-                qs = qs.filter(**{f"{field}__lte": value})
-            else:
-                raise ValueError("Unknown comparator in saved view %s" % comparator)
+    def _apply_filters(self, qs, filters, request=None):
+        if not filters:
+            return qs
+        user = request.user if request is not None else None
+        # Only the author can change the filters, so they vouch for them; whoever
+        # edited the view last may just have renamed it.
+        author = self.created_by if user is not None and self.created_by_id else None
+        for field, comparator, value in filters:
+            qs = apply_filter(qs, field, comparator, resolve_value(request, value), user=user, author=author)
         return qs
 
     def get_model(self):
@@ -1090,6 +1098,9 @@ class ChangeLog(BaseCrudKitModel):
     change_set = models.UUIDField(null=True, blank=True, db_index=True, editable=False)
     label = models.CharField(max_length=255, blank=True, editable=False)
     revert_of = models.UUIDField(null=True, blank=True, db_index=True, editable=False)
+
+    # Old and new values of every field, also those the person may not see.
+    UNQUERYABLE_FIELDS = ("field_changes",)
 
     objects = ChangeLogManager()
 

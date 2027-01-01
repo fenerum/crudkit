@@ -477,11 +477,13 @@ hidden or read-only the same way everywhere:
   Sending a read-only value back unchanged, as the edit form does, is fine.
 - **Search, filters and sorting.** Hidden fields are not searched. A query
   parameter that filters by one is refused, and sorting by one is ignored. A
-  saved view's own filters still apply, since whoever shares a view decides
-  what it lists.
+  saved view can't be saved with a filter on one, but a shared view's own
+  filters apply to everyone as long as its author may see what they ask about,
+  since whoever shares a view decides what it lists (see
+  [What a filter may ask](#what-a-filter-may-ask)).
 - **History and undo.** The History tab and the change log list and detail
   leave hidden fields out of each entry's `field_changes`. Undoing a change needs permission to change every field it touched.
-- **Bulk edits, imports, MCP and the assistant.** The same rules apply (for
+- **Bulk edits, merging, reordering, prefills, imports, MCP and the assistant.** The same rules apply (for
   fields no AI may get whoever the person is, see
   [Fields no AI may get](#fields-no-ai-may-get)). MCP
   `describe_types` lists only the fields the person may write, and
@@ -493,6 +495,31 @@ hidden or read-only the same way everywhere:
 
 The SPA drops hidden columns from shared views and layouts. A board or chart
 that groups or plots by a hidden field opens as a plain list.
+
+### What a filter may ask
+
+A filter or a sort order answers questions about the values it touches, so
+`crudkit.lookups` checks every path that comes from a person (a saved view's
+`filters` and `badge_filters`, query parameters and `_order_by`) before it
+reaches the ORM:
+
+- It is made of model fields and a fixed set of lookups: `exact`, `iexact`,
+  `contains`, `startswith`, `endswith` (and their `i` forms), `in`, `range`,
+  `gt`, `gte`, `lt`, `lte`, `isnull`, and the parts of a date (`date`, `year`,
+  `month`, ...). `regex` and keys inside a JSON field are refused.
+- It may follow links, in either direction, to CrudKit types the person may
+  view. Of a user it reaches only `id`, `username`, `first_name`, `last_name`,
+  `email` and `is_active`; of a content type its own fields. Other models that are
+  not CrudKit types, such as groups, are closed.
+- No field on the way may be hidden from the person. Fields whose name ends in
+  `password`, and a change log entry's `field_changes`, are closed to everyone.
+- A linked record that a row rule hides from the person never matches.
+
+A filter that breaks a rule is refused when the view is saved and, for views
+saved earlier, when it is opened ("You may not filter by ..."). A sort order that
+does is ignored. `search_fields` are the project's own choice, so they may take any
+path, but the person's hidden fields and linked records are left out. Project code that runs
+`view.filter(queryset)` without a request is held only to the form of the path.
 
 ### Restricted activity
 

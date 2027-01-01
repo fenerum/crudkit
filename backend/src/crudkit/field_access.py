@@ -88,6 +88,16 @@ def for_ai():
         _for_ai.reset(token)
 
 
+@contextmanager
+def for_people():
+    """Undo `for_ai()` for the code inside, which asks what a person may see."""
+    token = _for_ai.set(False)
+    try:
+        yield
+    finally:
+        _for_ai.reset(token)
+
+
 def ai_excluded_fields(model) -> set[str]:
     """Fields of `model` never given to an AI: `CrudKitSettings.mcp_exclude_fields`."""
     return set(getattr(getattr(model, "CrudKitSettings", None), "mcp_exclude_fields", None) or ())

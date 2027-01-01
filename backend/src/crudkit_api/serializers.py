@@ -458,7 +458,7 @@ class GenericSerializer(serializers.ModelSerializer):
 
     def _validate_model(self, instance):
         try:
-            dependencies.apply(instance)
+            dependencies.apply(instance, context_user(self.context))
             instance.clean()
         except DjangoValidationError as exc:
             detail = getattr(exc, "message_dict", {"non_field_errors": exc.messages})

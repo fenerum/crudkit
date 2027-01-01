@@ -219,7 +219,7 @@ def _related_id(related, value, user):
         if type_id and text[:3].upper() not in get_accepted_type_ids(related):
             raise ValueError(f"{text} is not the ID of a {verbose_name}")
         return text.upper()
-    name_field = fk_display_field(related)
+    name_field = fk_display_field(related, user)
     if name_field is None:
         raise ValueError(f"Give the {verbose_name} by its ID, like {type_id or ''}123")
     queryset = viewable_queryset(user, related).filter(**{f"{name_field}__iexact": text})

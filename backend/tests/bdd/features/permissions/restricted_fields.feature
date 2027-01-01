@@ -190,6 +190,51 @@ Feature: Only some people may see or change a field
       When Bob opens the change log entry about "Acme"
       Then the entry does not mention the email
 
+    Scenario: A blocked undo does not give away a field the person can't see
+      Given only some people may see the status of customers
+      And Bob can view, add, change and delete customers
+      And Carol is a superuser
+      And Bob added a new customer "Fresh"
+      And Carol changed the status of "Fresh" to "churned"
+      When Bob undoes his change
+      Then the undo conflicts on a field of "Fresh" that is not named
+      When Carol undoes the same change
+      Then the undo conflicts on the status of "Fresh"
+
+    Scenario: An error about a field does not give away the hidden field it depends on
+      Given Bob can view and change deals
+      And only some people may see the category of deals
+      And a deal "Big deal" with category "hardware"
+      When Bob changes the product of "Big deal" to "saas"
+      Then it is rejected with "Saas is not allowed here."
+
+    Scenario: Records linked through a hidden field are not listed or counted
+      Given Bob can view tickets
+      And only some people may see the customer of tickets
+      And a ticket "Broken login" with customer "Acme"
+      And Bob is looking at "Acme"
+      When the assistant calls describe_object
+      Then the assistant learns about no related records
+
+    Scenario: An agent may not watch a field its person can't see
+      Given Bob can add agents
+      When Bob sets up an agent "Spy" with:
+        | record type  | customers      |
+        | trigger      | record changed |
+        | watch fields | email          |
+      Then it is rejected with "may not see email"
+
+    Scenario: AI fields, which everyone reads, are written without the field
+      Given only some people may see the body of tickets
+      And a ticket "Refund" with body "Paid from the secret account"
+      And the AI reads every field of tickets
+      And the AI answers:
+        | field   | value              |
+        | summary | Wants a refund.    |
+      When the AI fields of "Refund" are filled in
+      Then the AI was told "Refund"
+      And the AI was not told "secret account"
+
     Scenario: A person with the permission still sees and searches the field
       When Alice searches only customers for "legal@acme"
       Then the search finds "Acme"

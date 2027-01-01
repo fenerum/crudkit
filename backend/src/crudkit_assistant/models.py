@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from crudkit.audit import audit
 from crudkit.authorization import has_model_permission, has_object_permission, requires_approval
 from crudkit.decorators import crm_action
-from crudkit.field_access import read_only_fields
+from crudkit.field_access import hidden_fields, read_only_fields
 from crudkit.fields import ModelField
 from crudkit.models import BaseCrudKitModel, ChangeLog, CrudKitPositiveIntegerField, View
 from crudkit.utils import get_model_types
@@ -373,6 +373,9 @@ class Agent(BaseCrudKitModel):
         unknown = sorted(set(self.watch_fields) - {f.name for f in [*model._meta.fields, *model._meta.many_to_many]})
         if unknown:
             raise ValidationError({"watch_fields": f"Not fields of {model._meta.verbose_name}: {unknown}"})
+        person = self.run_as if self.run_as_id else self.created_by if self.created_by_id else None
+        if hidden := sorted(set(self.watch_fields) & hidden_fields(person, model)):
+            raise ValidationError({"watch_fields": f"{person} may not see {', '.join(hidden)}."})
         if (self.trigger == self.Trigger.SCHEDULE) != bool(self.schedule):
             raise ValidationError({"schedule": 'Set a schedule exactly when the trigger is "Schedule".'})
         self._check_run_as()
@@ -481,6 +484,8 @@ class AgentRun(BaseCrudKitModel):
         except ValueError as exc:
             return Response({"errors": [str(exc)]}, status=400)
         if "conflicts" in result:
-            changed = ", ".join(f"{c['object']}.{c['field']}" for c in result["conflicts"])
+            changed = ", ".join(
+                f"{c['object']}.{c['field']}" if c["field"] else c["object"] for c in result["conflicts"]
+            )
             return Response({"errors": [f"Not reverted: changed since ({changed})"]}, status=400)
         return Response({"messages": [f"Reverted {result['reverted']} change(s) made by this run."]})

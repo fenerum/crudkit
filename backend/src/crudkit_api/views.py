@@ -277,7 +277,7 @@ class GenericViewSet(AuditedViewMixin, viewsets.ModelViewSet):
                     setattr(to_stay_obj, field, getattr(source, field))
                 to_stay_obj.updated_by = request.user
                 # The same model validation a PATCH gets (e.g. who an agent may run as).
-                dependencies.apply(to_stay_obj)
+                dependencies.apply(to_stay_obj, request.user)
                 to_stay_obj.clean()
                 to_stay_obj.save()
                 ChangeLog.objects.create_from_objects(

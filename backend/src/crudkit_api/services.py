@@ -601,7 +601,7 @@ def revert_change_set(change_set, user, force: bool = False) -> dict[str, Any]:
                 conflicts.append(_conflict(entry, model, reason="The record no longer exists"))
                 continue
             _require_revert_permission(user, entry, instance)
-            conflicts += _entry_conflicts(entry, instance)
+            conflicts += _entry_conflicts(entry, instance, hidden_fields(user, model))
             _revert_entry(entry, instance, user)
             reverted += 1
         if conflicts and not force:
@@ -681,14 +681,17 @@ def _entry_fields(entry, model):
             continue
 
 
-def _entry_conflicts(entry, instance) -> list[dict[str, Any]]:
+def _entry_conflicts(entry, instance, hidden=frozenset()) -> list[dict[str, Any]]:
+    """What changed since `entry`. Changes to the fields in `hidden` count, but are not named."""
     model = instance.__class__
     if entry.action == ChangeLog.Action.DELETE:
         if instance.deleted:
             return []
         return [_conflict(entry, model, instance, "deleted", True, False)]
     return [
-        _conflict(entry, model, instance, field.name, new, current)
+        _conflict(entry, model, instance, reason="A field you may not see has changed")
+        if field.name in hidden
+        else _conflict(entry, model, instance, field.name, new, current)
         for field, _old, new in _entry_fields(entry, model)
         if not isinstance(field, models.FileField)
         and not same_value(field, current := field_value(instance, field), new)
@@ -728,7 +731,7 @@ def _revert_entry(entry, instance, user):
         instance.updated_by = user
         try:
             # The same model validation a PATCH gets (e.g. who an agent may run as).
-            update_fields += [name for name in dependencies.apply(instance) if name not in update_fields]
+            update_fields += [name for name in dependencies.apply(instance, user) if name not in update_fields]
             instance.clean()
             with transaction.atomic():
                 instance.save(update_fields=update_fields)

@@ -482,7 +482,9 @@ hidden or read-only the same way everywhere:
   since whoever shares a view decides what it lists (see
   [What a filter may ask](#what-a-filter-may-ask)).
 - **History and undo.** The History tab and the change log list and detail
-  leave hidden fields out of each entry's `field_changes`. Undoing a change needs permission to change every field it touched.
+  leave hidden fields out of each entry's `field_changes`. Undoing a change needs
+  permission to change every field it touched, and an undo blocked by a later change to a hidden field
+  says so without the field or its value.
 - **Bulk edits, merging, reordering, prefills, imports, MCP and the assistant.** The same rules apply (for
   fields no AI may get whoever the person is, see
   [Fields no AI may get](#fields-no-ai-may-get)). MCP
@@ -492,6 +494,18 @@ hidden or read-only the same way everywhere:
   its own `get_ai_context()`, which then decides what it shows. A proposal is
   only confirmed if both the person confirming it and the person who filed it
   may change its fields.
+- **Linked records.** Records that link through a hidden field are not listed or counted for the
+  assistant. A hidden `name` is not used to name linked records there, nor to find them in an import.
+- **Dependent fields.** Rules on a hidden field still apply, but the error doesn't name it or its value.
+  Whether a value is accepted still says something about the hidden field, so don't let an open field depend
+  on a secret one.
+- **Agents.** An agent can't watch a field the person it runs as may not see, and a change to only such fields
+  doesn't start it.
+- **AI fields.** What the AI writes is read by everyone, so the default text it reads leaves out every
+  `Restrict.view` field. A model that writes its own `get_ai_context()` decides for itself.
+
+A record's `__str__` is its label everywhere, and a `@crm_action`, a dashboard widget or an extra MCP
+tool returns what the project's code returns. CrudKit does not check those: keep restricted fields out of them.
 
 The SPA drops hidden columns from shared views and layouts. A board or chart
 that groups or plots by a hidden field opens as a plain list.

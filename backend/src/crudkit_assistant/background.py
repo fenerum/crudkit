@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from crudkit import llm
 from crudkit.authorization import get_authorized_queryset
+from crudkit.field_access import hidden_fields
 from crudkit.models import ChangeLog
 from crudkit.utils import get_system_user
 from crudkit_api.services import RequestShim, create_note
@@ -124,6 +125,12 @@ def enqueue_record_run(agent_id, pk, trigger_info: dict) -> AgentRun | None:
     record = matching_records(agent, model.objects.filter(pk=pk)).first()
     if record is None:
         return None
+    if changed := trigger_info.get("fields"):
+        # The agent only learns of changes to fields its person may see.
+        seen = sorted(set(changed) - hidden_fields(agent.run_as, model))
+        if not seen or (agent.watch_fields and not set(seen) & set(agent.watch_fields)):
+            return None
+        trigger_info = {**trigger_info, "fields": seen}
     # A burst of changes to one record (an import, a bulk edit) runs the agent
     # once. A run stuck for longer (a killed worker, a lost task) doesn't count.
     waiting = agent.runs.filter(

@@ -15,6 +15,12 @@ use `restricted_fields`. Reported by [@kta1kri](https://github.com/kta1kri).
 - Merging and reordering refuse fields the person may not change, and merging only takes editable fields.
 - Values prefilled through the address (`allowed_prefills`) skip fields the person may not change and
   linked records they may not view.
+- Other places that gave away fields the person may not see: the conflicts of a blocked undo, error
+  messages of dependent fields, and the assistant's related records and names of linked records. Imports no longer
+  match linked records by a hidden name.
+- An agent can't watch a field the person it runs as may not see, and changes to only such fields don't start it.
+- AI fields are written without `Restrict.view` fields, since everyone reads the result. **May need a
+  change:** a model whose AI fields need them writes its own `get_ai_context()`.
 - **May need a change:** a saved view with a filter that is no longer allowed is refused with "You may not
   filter by ...". That is the case for `regex`, keys inside JSON fields, paths through models that are not
   CrudKit types (`owner__groups__name`), and filters neither the viewer nor the view's author may see, which includes a

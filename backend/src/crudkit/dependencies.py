@@ -29,6 +29,8 @@ from typing import Any
 from django.core.exceptions import FieldDoesNotExist, ValidationError
 from django.db import models
 
+from crudkit.field_access import hidden_fields
+
 
 @dataclass(frozen=True)
 class DependentField:
@@ -131,17 +133,19 @@ def _empty_value(model_field):
     return ""
 
 
-def apply(instance) -> list[str]:
+def apply(instance, user=None) -> list[str]:
     """Clear the fields that don't apply to `instance`, then check the rest: the ones
     required in its situation are filled in, choices are among those allowed, linked
     records match. Raises a ValidationError keyed by field. Returns the attnames it
-    cleared, for a save with `update_fields`."""
+    cleared, for a save with `update_fields`. The errors say nothing of the fields
+    `user` may not see."""
     model = type(instance)
     rules = get_dependent_fields(model)
     cleared: list[str] = []
     if not rules:
         return cleared
     errors: dict[str, list[str]] = {}
+    hidden = hidden_fields(user, model)
     for name, rule in rules.items():
         model_field = model._meta.get_field(name)
         if not applies(instance, rule):
@@ -151,7 +155,7 @@ def apply(instance) -> list[str]:
             continue
         value = _current(instance, name)
         if rule.required and _is_empty(value):
-            when = _condition_text(model, rule)
+            when = "" if hidden & set(rule.when) else _condition_text(model, rule)
             errors.setdefault(name, []).append(
                 f"{_label(model, name).capitalize()} is required when {when}."
                 if when
@@ -164,10 +168,13 @@ def apply(instance) -> list[str]:
             controlling = _current(instance, rule.options_from)
             allowed = next((vs for k, vs in rule.options.items() if key(k) == key(controlling)), None)
             if allowed is not None and key(value) not in {key(v) for v in allowed}:
-                errors.setdefault(name, []).append(
-                    f"{_value_label(model, name, value)!s} is not allowed when "
-                    f"{_label(model, rule.options_from)} is {_value_label(model, rule.options_from, controlling)}."
-                )
+                message = f"{_value_label(model, name, value)} is not allowed"
+                if rule.options_from in hidden:
+                    message += " here."
+                else:
+                    shown = _value_label(model, rule.options_from, controlling)
+                    message += f" when {_label(model, rule.options_from)} is {shown}."
+                errors.setdefault(name, []).append(message)
         if rule.match:
             linked = getattr(instance, name)
             for linked_field, own_field in rule.match.items():
@@ -176,10 +183,10 @@ def apply(instance) -> list[str]:
                     continue
                 theirs = _current(linked, linked_field)
                 if key(theirs) != key(own):
-                    errors.setdefault(name, []).append(
-                        f"{linked} does not belong to the {_label(model, own_field)} of this "
-                        f"{model._meta.verbose_name}."
-                    )
+                    owner = f"this {model._meta.verbose_name}"
+                    if own_field not in hidden:
+                        owner = f"the {_label(model, own_field)} of {owner}"
+                    errors.setdefault(name, []).append(f"{linked} does not belong to {owner}.")
     if errors:
         raise ValidationError(errors)
     return cleared

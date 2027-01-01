@@ -65,6 +65,14 @@ Feature: Import records from a spreadsheet
     And row 2 of the sheet is rejected with "No topic is called 'Support'"
     And nothing was imported
 
+  Scenario: A linked record whose name the person can't see must be given as an ID
+    Given only some people may see the name of topics
+    When Alice imports a customers sheet:
+      | name   | topic |
+      | Globex | Sales |
+    Then row 2 of the sheet is rejected with "Give the topic by its ID"
+    And nothing was imported
+
   Scenario: A name shared by several linked records must be given as an ID instead
     Given a topic "Sales" with sort order "2"
     When Alice imports a customers sheet:

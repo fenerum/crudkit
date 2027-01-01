@@ -23,7 +23,7 @@ from crudkit.authorization import (
     requires_approval,
 )
 from crudkit.dependencies import get_dependent_fields
-from crudkit.field_access import EDIT, field_access
+from crudkit.field_access import EDIT, field_access, hidden_fields
 from crudkit.lookups import sortable
 from crudkit.models import ChangeLog, View, ck_id_regex, parse_ck_id
 from crudkit.utils import get_model_types
@@ -434,8 +434,9 @@ def _jsonable(row: dict) -> dict:
     return {key: value.isoformat() if hasattr(value, "isoformat") else value for key, value in row.items()}
 
 
-def fk_display_field(related_model) -> str | None:
-    names = {f.name for f in related_model._meta.fields}
+def fk_display_field(related_model, user=None) -> str | None:
+    """The field that names a `related_model` record, among those `user` may see."""
+    names = {f.name for f in related_model._meta.fields} - hidden_fields(user, related_model)
     for cand in FK_DISPLAY_FIELDS:
         if cand in names:
             return cand

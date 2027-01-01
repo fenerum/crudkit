@@ -28,6 +28,7 @@ from crudkit.authorization import (
     requires_approval,
 )
 from crudkit.field_access import hidden_fields, require_editable_fields, visible_changes
+from crudkit.lookups import search_condition, searchable
 from crudkit.models import (
     ChangeLog,
     FeedItem,
@@ -68,17 +69,16 @@ class RequestShim:
 
 
 def get_search_fields(model, user=None) -> list[str]:
-    """The model's `search_fields`, less those through a field `user` may not see."""
+    """The model's `search_fields`, less those through a field, or a linked type, `user` may not see."""
     names = list(getattr(getattr(model, "CrudKitSettings", None), "search_fields", None) or [])
-    hidden = hidden_fields(user, model)
-    return [name for name in names if name.split("__")[0] not in hidden]
+    return [name for name in names if searchable(user, model, name)]
 
 
 def search_filter(model, query: str, include_subtypes: bool = True, user=None) -> Q:
     """Case-insensitive match of `query` against the model's CRM ID (exact) and its
     `CrudKitSettings.search_fields` (substring). Matches nothing if neither applies.
     Without `include_subtypes`, an ID of a multi-table child type doesn't match the parent.
-    With `user`, fields they may not see are not searched, so a search can't probe them."""
+    With `user`, fields and linked records they may not see are not searched, so a search can't probe them."""
     query = query.strip()
     q = Q(pk__in=[])
     ck_id = query.upper()
@@ -86,7 +86,7 @@ def search_filter(model, query: str, include_subtypes: bool = True, user=None) -
     if ck_id_regex.fullmatch(ck_id) and ck_id[:3] in type_ids:
         q |= Q(pk=parse_ck_id(ck_id)[1])
     for field in get_search_fields(model, user):
-        q |= Q(**{f"{field}__icontains": query})
+        q |= search_condition(user, model, field, query)
     return q
 
 
@@ -601,7 +601,7 @@ def revert_change_set(change_set, user, force: bool = False) -> dict[str, Any]:
                 conflicts.append(_conflict(entry, model, reason="The record no longer exists"))
                 continue
             _require_revert_permission(user, entry, instance)
-            conflicts += _entry_conflicts(entry, instance)
+            conflicts += _entry_conflicts(entry, instance, hidden_fields(user, model))
             _revert_entry(entry, instance, user)
             reverted += 1
         if conflicts and not force:
@@ -681,14 +681,17 @@ def _entry_fields(entry, model):
             continue
 
 
-def _entry_conflicts(entry, instance) -> list[dict[str, Any]]:
+def _entry_conflicts(entry, instance, hidden=frozenset()) -> list[dict[str, Any]]:
+    """What changed since `entry`. Changes to the fields in `hidden` count, but are not named."""
     model = instance.__class__
     if entry.action == ChangeLog.Action.DELETE:
         if instance.deleted:
             return []
         return [_conflict(entry, model, instance, "deleted", True, False)]
     return [
-        _conflict(entry, model, instance, field.name, new, current)
+        _conflict(entry, model, instance, reason="A field you may not see has changed")
+        if field.name in hidden
+        else _conflict(entry, model, instance, field.name, new, current)
         for field, _old, new in _entry_fields(entry, model)
         if not isinstance(field, models.FileField)
         and not same_value(field, current := field_value(instance, field), new)
@@ -728,7 +731,7 @@ def _revert_entry(entry, instance, user):
         instance.updated_by = user
         try:
             # The same model validation a PATCH gets (e.g. who an agent may run as).
-            update_fields += [name for name in dependencies.apply(instance) if name not in update_fields]
+            update_fields += [name for name in dependencies.apply(instance, user) if name not in update_fields]
             instance.clean()
             with transaction.atomic():
                 instance.save(update_fields=update_fields)

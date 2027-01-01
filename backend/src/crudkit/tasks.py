@@ -8,7 +8,9 @@ from django.apps import apps
 from django.db import close_old_connections
 
 from crudkit.ai_backend import process
+from crudkit.field_access import Restrict, declared
 from crudkit.fields import AIBooleanField, AICategoryField, AIForeignKeyField, AISummaryField, AITagsField
+from crudkit.models import BaseCrudKitModel
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +34,7 @@ def _build_field_specs(ai_fields: list) -> dict[str, dict[str, Any]]:
             for obj in qs:
                 option = {"pk": str(obj.pk), "name": str(obj)}
                 if hasattr(obj, "get_ai_context"):
-                    option["context"] = obj.get_ai_context()
+                    option["context"] = _open_context(obj)
                 options.append(option)
             if not options:
                 continue
@@ -52,6 +54,17 @@ def _build_field_specs(ai_fields: list) -> dict[str, dict[str, Any]]:
     return specs
 
 
+def _open_context(instance) -> str:
+    """The record's `get_ai_context()`. What the AI writes is shown to everyone who sees
+    the AI field, so the default text leaves out the fields only some may see
+    (`Restrict.view`). A model that writes its own text decides what goes in it."""
+    if type(instance).get_ai_context is not BaseCrudKitModel.get_ai_context:
+        return instance.get_ai_context()
+    return instance.default_ai_context(
+        exclude=[name for name, level in declared(type(instance)).items() if level == Restrict.view]
+    )
+
+
 @shared_task
 def process_ai_fields(app_label: str, model_name: str, pk: int) -> None:
     """Populate all AI fields on a model instance."""
@@ -69,7 +82,7 @@ def process_ai_fields(app_label: str, model_name: str, pk: int) -> None:
         logger.warning(f"{app_label}.{model_name} pk={pk} not found")
         return
 
-    context = instance.get_ai_context()
+    context = _open_context(instance)
     if not context.strip():
         logger.info(f"Empty AI context for {instance}, skipping")
         return

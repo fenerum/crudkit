@@ -57,6 +57,7 @@ Feature: Open a saved view
     Then the view shows "Acme" and "Globex"
 
   Scenario: A view can filter on a field of a linked record
+    Given Alice can view topics
     Given Alice saved a view "Support" of customers with:
       | filter  | topic__name = Support |
     When Alice opens the view "Support"

@@ -10,7 +10,8 @@
 - `Given customers now refuse the name "Acme"`: the model's own rules reject the old value
 - `Given "Acme" was removed for good afterwards` / `… was restored afterwards` / `… has since been deleted`
 - `Given the change log of that change predates undo`
-- `Then the undo conflicts on the status of "Acme"`
+- `Then the undo conflicts on the status of "Acme"` / `… on a field of "Acme" that is not named` (one the person can't see)
+- `When Carol undoes the same change`: the change set undone last
 - `Then the undo conflicts because "Acme" no longer exists` / `… because "Acme" is no longer deleted`
 - `Then it undid 2 changes`
 """
@@ -68,6 +69,11 @@ def undo_anonymously(world):
 
 @when(phrase("{name:Actor} tries to undo the same change again"))
 def undo_again(world, name):
+    _undo(world, name, world.undone)
+
+
+@when(phrase("{name:Actor} undoes the same change"))
+def undoes_same(world, name):
     _undo(world, name, world.undone)
 
 
@@ -139,6 +145,12 @@ def _conflicts(world):
 def undo_conflicts_on(world, field, label):
     conflicts = {(c["label"], c["field"]) for c in _conflicts(world)}
     assert (label, field.replace(" ", "_")) in conflicts, conflicts
+
+
+@then(phrase('the undo conflicts on a field of "{label:Q}" that is not named'))
+def undo_conflicts_unnamed(world, label):
+    conflicts = [(c["label"], c["field"], c["expected"], c["current"]) for c in _conflicts(world)]
+    assert conflicts == [(label, None, None, None)], conflicts
 
 
 @then(phrase('the undo conflicts because "{label:Q}" no longer exists'))

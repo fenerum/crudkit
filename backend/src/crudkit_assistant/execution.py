@@ -50,7 +50,9 @@ def execute_proposal(proposal, user, request=None) -> dict[str, Any]:
     if proposal.kind == proposal.Kind.REVERT:
         result = revert_change_set(payload.get("change_set"), user)
         if "conflicts" in result:
-            changed = ", ".join(f"{c['object']}.{c['field']}" for c in result["conflicts"])
+            changed = ", ".join(
+                f"{c['object']}.{c['field']}" if c["field"] else c["object"] for c in result["conflicts"]
+            )
             raise ValueError(f"Not reverted: changed since ({changed})")
         return {"kind": "revert", **result}
     raise ValueError(f"Unknown proposal kind {proposal.kind!r}")

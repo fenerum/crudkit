@@ -60,10 +60,29 @@ Feature: Save a view
       | it says how to total without naming a field     | aggregate type | sum              | Aggregate type should not be set                   |
       | it is a quadrant with fewer than two fields     | layout         | quadrant         | Quadrant views require at least 2 fields           |
 
-  Scenario: A filter on a field of a linked record is not checked when saving
+  Scenario: A view can filter on a field of a linked record
+    Given Alice can view topics
     When Alice saves a view "Billing topics" of customers with:
       | filter  | topic__name = Billing |
     Then it succeeds
+
+  Scenario: A view may not filter on records of a type the person may not view
+    When Alice saves a view "Billing topics" of customers with:
+      | filter  | topic__name = Billing |
+    Then it is rejected with "You may not filter by topic__name."
+
+  Scenario Outline: A view may not ask about <what>
+    When Alice saves a view "Probe" of customers with:
+      | filter  | <filter> |
+    Then it is rejected with "<message>"
+    And there is no saved view "Probe"
+
+    Examples:
+      | what                                  | filter                              | message                         |
+      | somebody's password                   | created_by__password__startswith = a | You may not filter by           |
+      | the groups somebody is in             | owner__groups__name = Legal         | You may not filter by           |
+      | a field the linked type does not have | topic__colour = red                 | is not a supported lookup       |
+      | a field in an unsupported way         | name__regex = .*                    | is not a supported lookup       |
 
   Scenario: A quadrant view with two fields is accepted
     When Alice saves a view "Value vs status" of customers with:

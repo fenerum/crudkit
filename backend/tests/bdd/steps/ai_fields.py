@@ -16,6 +16,8 @@ Phrases:
 - `When the AI fields of "Refund" are filled in` (the background job runs)
 - `When Alice raises a ticket "Refund"`, `When Alice comments "..." on "Refund"`
 - `When Alice adds an AI context document "Pricing" for tickets and customers` (and the refusals)
+- `Given the AI reads every field of tickets` (the default text, not the tickets' own)
+- `Then the AI was told "Refund"` / `Then the AI was not told "..."` (anywhere in its latest prompt)
 - `When an operator backfills AI fields with "--model testapp.Ticket --sync"`
 - `Given the background worker only collects AI jobs` / `cannot be reached`
 """
@@ -32,7 +34,7 @@ from pydantic_ai.models.function import FunctionModel
 from pytest_bdd import given, then, when
 
 from crudkit.fields import AICategoryField
-from crudkit.models import AIContext
+from crudkit.models import AIContext, BaseCrudKitModel
 from crudkit.tasks import process_ai_fields
 from tests.bdd.world import model_named, phrase, split_list
 from tests.testapp.models import Comment, Ticket
@@ -111,6 +113,11 @@ def ai_category(world, monkeypatch, first, second):
 @given(phrase('the AI picks the category "{category:Q}"'))
 def ai_picks_category(world, monkeypatch, category):
     _answering(world, monkeypatch)[world.category_field] = category
+
+
+@given(phrase("the AI reads every field of tickets"))
+def default_context(monkeypatch):
+    monkeypatch.setattr(Ticket, "get_ai_context", BaseCrudKitModel.get_ai_context)
 
 
 @given(phrase("the AI service is unavailable"))
@@ -216,6 +223,16 @@ def asked_once(world, label):
 @then(phrase("the AI was not asked"))
 def not_asked(world):
     assert _ai_prompts(world) == []
+
+
+@then(phrase('the AI was told "{text:Q}"'))
+def was_told(world, text):
+    assert text in _latest_prompt(world), _latest_prompt(world)
+
+
+@then(phrase('the AI was not told "{text:Q}"'))
+def was_not_told(world, text):
+    assert text not in _latest_prompt(world), _latest_prompt(world)
 
 
 @then(phrase('the AI read the comment "{body:Q}" on "{label:Q}"'))

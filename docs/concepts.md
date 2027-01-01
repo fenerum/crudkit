@@ -477,11 +477,15 @@ hidden or read-only the same way everywhere:
   Sending a read-only value back unchanged, as the edit form does, is fine.
 - **Search, filters and sorting.** Hidden fields are not searched. A query
   parameter that filters by one is refused, and sorting by one is ignored. A
-  saved view's own filters still apply, since whoever shares a view decides
-  what it lists.
+  saved view can't be saved with a filter on one, but a shared view's own
+  filters apply to everyone as long as its author may see what they ask about,
+  since whoever shares a view decides what it lists (see
+  [What a filter may ask](#what-a-filter-may-ask)).
 - **History and undo.** The History tab and the change log list and detail
-  leave hidden fields out of each entry's `field_changes`. Undoing a change needs permission to change every field it touched.
-- **Bulk edits, imports, MCP and the assistant.** The same rules apply (for
+  leave hidden fields out of each entry's `field_changes`. Undoing a change needs
+  permission to change every field it touched, and an undo blocked by a later change to a hidden field
+  says so without the field or its value.
+- **Bulk edits, merging, reordering, prefills, imports, MCP and the assistant.** The same rules apply (for
   fields no AI may get whoever the person is, see
   [Fields no AI may get](#fields-no-ai-may-get)). MCP
   `describe_types` lists only the fields the person may write, and
@@ -490,9 +494,46 @@ hidden or read-only the same way everywhere:
   its own `get_ai_context()`, which then decides what it shows. A proposal is
   only confirmed if both the person confirming it and the person who filed it
   may change its fields.
+- **Linked records.** Records that link through a hidden field are not listed or counted for the
+  assistant. A hidden `name` is not used to name linked records there, nor to find them in an import.
+- **Dependent fields.** Rules on a hidden field still apply, but the error doesn't name it or its value.
+  Whether a value is accepted still says something about the hidden field, so don't let an open field depend
+  on a secret one.
+- **Agents.** An agent can't watch a field the person it runs as may not see, and a change to only such fields
+  doesn't start it.
+- **AI fields.** What the AI writes is read by everyone, so the default text it reads leaves out every
+  `Restrict.view` field. A model that writes its own `get_ai_context()` decides for itself.
+
+A record's `__str__` is its label everywhere, and a `@crm_action`, a dashboard widget or an extra MCP
+tool returns what the project's code returns. CrudKit does not check those: keep restricted fields out of them.
 
 The SPA drops hidden columns from shared views and layouts. A board or chart
 that groups or plots by a hidden field opens as a plain list.
+
+### What a filter may ask
+
+A filter or a sort order answers questions about the values it touches, so
+`crudkit.lookups` checks every path that comes from a person (a saved view's
+`filters` and `badge_filters`, query parameters and `_order_by`) before it
+reaches the ORM:
+
+- It is made of model fields and a fixed set of lookups: `exact`, `iexact`,
+  `contains`, `startswith`, `endswith` (and their `i` forms), `in`, `range`,
+  `gt`, `gte`, `lt`, `lte`, `isnull`, and the parts of a date (`date`, `year`,
+  `month`, ...). `regex` and keys inside a JSON field are refused.
+- It may follow links, in either direction, to CrudKit types the person may
+  view. Of a user it reaches only `id`, `username`, `first_name`, `last_name`,
+  `email` and `is_active`; of a content type its own fields. Other models that are
+  not CrudKit types, such as groups, are closed.
+- No field on the way may be hidden from the person. Fields whose name ends in
+  `password`, and a change log entry's `field_changes`, are closed to everyone.
+- A linked record that a row rule hides from the person never matches.
+
+A filter that breaks a rule is refused when the view is saved and, for views
+saved earlier, when it is opened ("You may not filter by ..."). A sort order that
+does is ignored. `search_fields` are the project's own choice, so they may take any
+path, but the person's hidden fields and linked records are left out. Project code that runs
+`view.filter(queryset)` without a request is held only to the form of the path.
 
 ### Restricted activity
 

@@ -60,6 +60,27 @@ Feature: Only some people may see or change a field
       Then it is rejected with "You may not change this field."
       And "Acme" still has email "legal@acme.test"
 
+    Scenario: Merging may not set the field without the permission
+      Given a customer "Acme dup" with email "dup@acme.test"
+      When Bob merges "Acme dup" into "Acme", taking:
+        | email | Acme dup |
+      Then it is forbidden
+      And "Acme" still has email "legal@acme.test"
+      And "Acme dup" is not deleted
+      When Alice merges "Acme dup" into "Acme", taking:
+        | email | Acme dup |
+      Then it succeeds
+      And "Acme" has email "dup@acme.test"
+
+    Scenario: Dragging cards may not renumber a field without the permission
+      Given only some people may change the sort order of topics
+      And Bob can view and change topics
+      And a topic "Bugs"
+      And a topic "Billing"
+      When Bob reorders the topics by sort order as "Billing" and "Bugs"
+      Then it is forbidden
+      And "Bugs" still has sort order "0"
+
     Scenario: A person who leaves the group loses what it gave them
       Given Alice is no longer in the group "Legal"
       When Alice changes the email of "Acme" to "deals@acme.test"
@@ -117,6 +138,43 @@ Feature: Only some people may see or change a field
       And every row of the list shows only id, label and name
       And the view shows "Acme" and "Beta" in that order
 
+    Scenario Outline: A person may not save a view that filters by a field they can't see
+      Given Bob can view, add and change views
+      When Bob saves a view "Probe" of customers with:
+        | <kind> | <filter> |
+      Then it is rejected with "You may not filter by"
+      And there is no saved view "Probe"
+
+      Examples:
+        | kind         | filter                     |
+        | filter       | email = legal@acme.test    |
+        | filter       | email__startswith = legal@ |
+        | badge filter | email__startswith = legal@ |
+
+    Scenario: A person may not filter linked records by a field they can't see
+      Given Bob can view, add and change views
+      And Bob can view tickets
+      When Bob saves a view "Probe" of tickets with:
+        | fields | subject                              |
+        | filter | customer__email__startswith = legal@ |
+      Then it is rejected with "You may not filter by"
+
+    Scenario: A view shared by someone who may see the field still filters by it
+      Given a customer "Beta" with email "a@beta.test"
+      And Alice saved a view "Legal only" of customers with:
+        | filter | email__startswith = legal@ |
+      And Bob can view views
+      When Bob opens the view "Legal only"
+      Then the view shows "Acme"
+
+    Scenario: A view stops filtering by the field when its author may no longer see it
+      Given Alice saved a view "Legal only" of customers with:
+        | filter | email__startswith = legal@ |
+      And Bob can view views
+      And Alice is no longer in the group "Legal"
+      When Bob opens the view "Legal only"
+      Then it is rejected with "You may not filter by email__startswith."
+
     Scenario: The history does not give away old or new values of the field
       Given Bob can view change logs
       And Alice changed the email of "Acme" to "deals@acme.test"
@@ -131,6 +189,51 @@ Feature: Only some people may see or change a field
       Then no entry in the list mentions the email
       When Bob opens the change log entry about "Acme"
       Then the entry does not mention the email
+
+    Scenario: A blocked undo does not give away a field the person can't see
+      Given only some people may see the status of customers
+      And Bob can view, add, change and delete customers
+      And Carol is a superuser
+      And Bob added a new customer "Fresh"
+      And Carol changed the status of "Fresh" to "churned"
+      When Bob undoes his change
+      Then the undo conflicts on a field of "Fresh" that is not named
+      When Carol undoes the same change
+      Then the undo conflicts on the status of "Fresh"
+
+    Scenario: An error about a field does not give away the hidden field it depends on
+      Given Bob can view and change deals
+      And only some people may see the category of deals
+      And a deal "Big deal" with category "hardware"
+      When Bob changes the product of "Big deal" to "saas"
+      Then it is rejected with "Saas is not allowed here."
+
+    Scenario: Records linked through a hidden field are not listed or counted
+      Given Bob can view tickets
+      And only some people may see the customer of tickets
+      And a ticket "Broken login" with customer "Acme"
+      And Bob is looking at "Acme"
+      When the assistant calls describe_object
+      Then the assistant learns about no related records
+
+    Scenario: An agent may not watch a field its person can't see
+      Given Bob can add agents
+      When Bob sets up an agent "Spy" with:
+        | record type  | customers      |
+        | trigger      | record changed |
+        | watch fields | email          |
+      Then it is rejected with "may not see email"
+
+    Scenario: AI fields, which everyone reads, are written without the field
+      Given only some people may see the body of tickets
+      And a ticket "Refund" with body "Paid from the secret account"
+      And the AI reads every field of tickets
+      And the AI answers:
+        | field   | value              |
+        | summary | Wants a refund.    |
+      When the AI fields of "Refund" are filled in
+      Then the AI was told "Refund"
+      And the AI was not told "secret account"
 
     Scenario: A person with the permission still sees and searches the field
       When Alice searches only customers for "legal@acme"

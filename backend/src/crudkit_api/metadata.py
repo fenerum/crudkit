@@ -16,12 +16,12 @@ from django.db.models import Model
 
 from crudkit.authorization import get_authorized_queryset, has_model_permission
 from crudkit.dependencies import get_dependent_fields
-from crudkit.field_access import EDIT, field_access, may_add_to_feed, may_read_feed
+from crudkit.field_access import EDIT, field_access, hidden_fields, may_add_to_feed, may_read_feed
 from crudkit.fields import ModelField
 from crudkit.models import ExternalObject, FeedItem, attachment_fields, get_feed_entry
 from crudkit.utils import get_model_types
 from crudkit_api import imports
-from crudkit_api.records import SKIPPED_FIELDS, fk_display_field
+from crudkit_api.records import SKIPPED_FIELDS, fk_display_field, viewable_queryset
 
 # Fields that are housekeeping/audit — never useful patch targets and not
 # worth showing the LLM.
@@ -207,7 +207,7 @@ def _fk_choices(field, user=None) -> dict[str, Any]:
     `{"options": [...], "truncated": bool}` or `{"options": None, "reason": str}`
     when the table is too wide to enumerate."""
     related_model = field.related_model
-    display = fk_display_field(related_model)
+    display = fk_display_field(related_model, user)
     qs = related_model._default_manager.all()
     if user is not None:
         qs = get_authorized_queryset(user, qs, "view")
@@ -236,15 +236,17 @@ def _fk_choices(field, user=None) -> dict[str, Any]:
 _JSON_PRIMITIVES = (str, int, float, bool)
 
 
-def _coerce_current_value(value: Any) -> Any:
+def _coerce_current_value(value: Any, user=None) -> Any:
     """Project a raw field value into a JSON-safe shape for the LLM.
     pydantic-ai dumps tool returns through pydantic_core which doesn't know
     about Django-specific types like django_countries.Country, so anything
-    exotic gets stringified."""
+    exotic gets stringified. A linked record `user` may not view is given by its ID alone."""
     if value is None or isinstance(value, _JSON_PRIMITIVES):
         return value
     if isinstance(value, Model):
-        display = fk_display_field(type(value))
+        if user is not None and not viewable_queryset(user, type(value)).filter(pk=value.pk).exists():
+            return {"id": value.pk, "display": None}
+        display = fk_display_field(type(value), user)
         return {
             "id": value.pk,
             "display": getattr(value, display) if display else str(value),
@@ -258,15 +260,16 @@ def _coerce_current_value(value: Any) -> Any:
     if isinstance(value, UUID):
         return str(value)
     if isinstance(value, (list, tuple, set)):
-        return [_coerce_current_value(v) for v in value]
+        return [_coerce_current_value(v, user) for v in value]
     if isinstance(value, dict):
-        return {str(k): _coerce_current_value(v) for k, v in value.items()}
+        return {str(k): _coerce_current_value(v, user) for k, v in value.items()}
     return str(value)
 
 
 def reverse_relations(model, user=None) -> list:
     """The relations through which CrudKit records point at a row of `model`
-    (reverse foreign keys and many-to-manys), limited to types `user` may view."""
+    (reverse foreign keys and many-to-manys), limited to types `user` may view
+    and links they may see."""
     return [
         relation
         for relation in model._meta.related_objects
@@ -275,6 +278,7 @@ def reverse_relations(model, user=None) -> list:
         and relation.field.name not in SKIPPED_FIELDS
         and hasattr(relation.related_model, "TYPE_ID")
         and (user is None or has_model_permission(user, relation.related_model, "view"))
+        and relation.field.name not in hidden_fields(user, relation.related_model)
     ]
 
 
@@ -301,7 +305,7 @@ def build_instance_metadata(instance: Model, user=None) -> dict[str, Any]:
         if not meta.get("editable", True):
             continue
         field = instance._meta.get_field(name)
-        current = _coerce_current_value(getattr(instance, name, None))
+        current = _coerce_current_value(getattr(instance, name, None), user)
         entry: dict[str, Any] = {
             "type": meta["type"],
             "current": current,
